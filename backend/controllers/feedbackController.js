@@ -1,6 +1,6 @@
 const Feedback = require('../models/Feedback');
+const logActivity = require('../utils/logger'); // NEW
 
-// @desc    Submit feedback for an AI message
 const submitFeedback = async (req, res) => {
   try {
     const { message_id, rating, is_flagged, comment } = req.body;
@@ -8,10 +8,15 @@ const submitFeedback = async (req, res) => {
     const feedback = await Feedback.create({
       message_id,
       user_id: req.user._id,
-      rating, // 'HELPFUL' or 'NOT_HELPFUL'
+      rating,
       is_flagged,
       comment
     });
+
+    // LOG IF IT WAS FLAGGED
+    if (is_flagged) {
+      await logActivity(req.user._id, 'AI_CHAT_FLAGGED', 'ChatMessage', message_id, req);
+    }
 
     res.status(201).json(feedback);
   } catch (error) {

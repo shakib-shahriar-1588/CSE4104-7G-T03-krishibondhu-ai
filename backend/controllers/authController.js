@@ -3,11 +3,13 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const sendEmail = require('../utils/sendEmail');
+const logActivity = require('../utils/logger'); // <-- Added Logger
 
 const generateToken = (id) => {
   return jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: '7d' }); 
 };
 
+// @desc    Register a new user
 const registerUser = async (req, res) => {
   try {
     const email = req.body.email.toLowerCase().trim();
@@ -26,6 +28,9 @@ const registerUser = async (req, res) => {
       full_name, email, password_hash, role: 'FARMER' 
     });
 
+    // Optional: Log registration
+    await logActivity(user._id, 'USER_REGISTERED', 'User', user._id, req);
+
     res.status(201).json({
       _id: user.id, full_name: user.full_name, email: user.email, role: user.role,
       token: generateToken(user._id)
@@ -35,6 +40,7 @@ const registerUser = async (req, res) => {
   }
 };
 
+// @desc    Authenticate a user
 const loginUser = async (req, res) => {
   try {
     const email = req.body.email.toLowerCase().trim();
@@ -49,6 +55,10 @@ const loginUser = async (req, res) => {
     if (user && (await bcrypt.compare(password, user.password_hash))) {
       user.last_login = Date.now();
       await user.save();
+
+      // LOG THE SUCCESSFUL LOGIN
+      await logActivity(user._id, 'LOGIN_SUCCESS', 'User', user._id, req);
+
       res.json({
         _id: user.id, full_name: user.full_name, email: user.email, role: user.role,
         phone: user.phone, district: user.district, upazila: user.upazila,
@@ -62,6 +72,7 @@ const loginUser = async (req, res) => {
   }
 };
 
+// @desc    Forgot Password
 const forgotPassword = async (req, res) => {
   try {
     const user = await User.findOne({ email: req.body.email.toLowerCase().trim() });
@@ -94,7 +105,7 @@ const forgotPassword = async (req, res) => {
   }
 };
 
-// ADDED BACK: Reset Password Logic
+// @desc    Reset Password
 const resetPassword = async (req, res) => {
   try {
     const resetPasswordToken = crypto
@@ -123,6 +134,7 @@ const resetPassword = async (req, res) => {
   }
 };
 
+// @desc    Update user profile
 const updateUserProfile = async (req, res) => {
   try {
     const user = await User.findById(req.user._id);

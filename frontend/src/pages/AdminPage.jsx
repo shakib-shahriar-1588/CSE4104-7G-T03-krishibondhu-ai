@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Users, ShieldAlert, FileText, CheckCircle, XCircle, Search } from 'lucide-react';
+import { Users, ShieldAlert, FileText, Search, Activity, CheckCircle, XCircle, AlertTriangle } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import api from '../api/axios';
 
@@ -8,9 +8,9 @@ const AdminPage = () => {
   const [activeTab, setActiveTab] = useState('users');
   const [users, setUsers] = useState([]);
   const [feedbacks, setFeedbacks] = useState([]);
+  const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
   
-  // For submitting advisor notes
   const [activeFeedbackId, setActiveFeedbackId] = useState(null);
   const [advisorNote, setAdvisorNote] = useState('');
 
@@ -27,6 +27,9 @@ const AdminPage = () => {
       } else if (activeTab === 'feedback') {
         const res = await api.get('/admin/feedback');
         setFeedbacks(res.data);
+      } else if (activeTab === 'logs') {
+        const res = await api.get('/admin/logs');
+        setLogs(res.data);
       }
     } catch (error) {
       console.error(error);
@@ -39,7 +42,7 @@ const AdminPage = () => {
   const handleToggleStatus = async (id) => {
     try {
       await api.put(`/admin/users/${id}/status`);
-      fetchData(); // Refresh list
+      fetchData();
     } catch (error) {
       alert('Failed to change status');
     }
@@ -51,10 +54,18 @@ const AdminPage = () => {
       await api.put(`/admin/feedback/${id}`, { advisor_note: advisorNote });
       setActiveFeedbackId(null);
       setAdvisorNote('');
-      fetchData(); // Refresh list
+      fetchData();
     } catch (error) {
       alert('Failed to submit review');
     }
+  };
+
+  // Helper to get icon/color based on action
+  const getActionStyle = (action) => {
+    if (action.includes('LOGIN')) return { icon: CheckCircle, color: 'text-green-600 bg-green-50' };
+    if (action.includes('SUSPENDED')) return { icon: XCircle, color: 'text-red-600 bg-red-50' };
+    if (action.includes('FLAGGED')) return { icon: AlertTriangle, color: 'text-yellow-600 bg-yellow-50' };
+    return { icon: Activity, color: 'text-blue-600 bg-blue-50' };
   };
 
   return (
@@ -66,7 +77,6 @@ const AdminPage = () => {
         </div>
       </div>
 
-      {/* Tabs */}
       <div className="flex gap-2 mb-6 border-b border-gray-200 pb-2 overflow-x-auto">
         <button onClick={() => setActiveTab('users')} className={`flex items-center gap-2 px-4 py-2 rounded-t-lg font-semibold whitespace-nowrap transition ${activeTab === 'users' ? 'bg-green-700 text-white' : 'text-gray-600 hover:bg-gray-100'}`}>
           <Users size={18} /> {lang === 'bn' ? 'ইউজার ম্যানেজমেন্ট' : 'Users'}
@@ -75,11 +85,10 @@ const AdminPage = () => {
           <FileText size={18} /> {lang === 'bn' ? 'ফ্ল্যাগড এআই রেসপন্স' : 'Flagged AI'}
         </button>
         <button onClick={() => setActiveTab('logs')} className={`flex items-center gap-2 px-4 py-2 rounded-t-lg font-semibold whitespace-nowrap transition ${activeTab === 'logs' ? 'bg-green-700 text-white' : 'text-gray-600 hover:bg-gray-100'}`}>
-          <Search size={18} /> {lang === 'bn' ? 'অ্যাক্টিভিটি লগ' : 'Logs'}
+          <Search size={18} /> {lang === 'bn' ? 'অ্যাক্টিভিটি লগ' : 'Activity Logs'}
         </button>
       </div>
 
-      {/* Content */}
       {loading ? (
         <div className="flex justify-center py-20"><div className="w-10 h-10 border-4 border-green-200 border-t-green-700 rounded-full animate-spin"></div></div>
       ) : activeTab === 'users' ? (
@@ -104,10 +113,7 @@ const AdminPage = () => {
                     <span className={`px-2 py-1 rounded text-xs font-bold ${u.account_status === 'ACTIVE' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>{u.account_status}</span>
                   </td>
                   <td className="p-4">
-                    <button 
-                      onClick={() => handleToggleStatus(u._id)} 
-                      className={`text-xs font-bold px-3 py-1 rounded-lg ${u.account_status === 'ACTIVE' ? 'text-red-600 bg-red-50 hover:bg-red-100' : 'text-green-600 bg-green-50 hover:bg-green-100'}`}
-                    >
+                    <button onClick={() => handleToggleStatus(u._id)} className={`text-xs font-bold px-3 py-1 rounded-lg ${u.account_status === 'ACTIVE' ? 'text-red-600 bg-red-50 hover:bg-red-100' : 'text-green-600 bg-green-50 hover:bg-green-100'}`}>
                       {u.account_status === 'ACTIVE' ? 'Suspend' : 'Activate'}
                     </button>
                   </td>
@@ -157,17 +163,32 @@ const AdminPage = () => {
           ))}
         </div>
       ) : (
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-4 space-y-4">
-          <p className="text-sm text-gray-500">Note: Activity logs are currently mocked. You can connect them to the ActivityLog model in the future.</p>
-          <div className="flex justify-between items-center border-b border-gray-100 pb-2">
-             <div className="flex items-center gap-3">
-                <div className="bg-blue-100 p-2 rounded-full text-blue-600"><FileText size={16} /></div>
-                <div>
-                  <p className="font-bold text-gray-800 text-sm">AI_CHAT_FLAGGED</p>
-                  <p className="text-xs text-gray-500">A user flagged an AI response for review.</p>
+        // NEW: ACTIVITY LOGS RENDER
+        <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-5">
+          <div className="space-y-4">
+            {logs.length === 0 && <p className="text-center text-gray-500 py-10">No activity recorded yet.</p>}
+            {logs.map(log => {
+              const style = getActionStyle(log.action);
+              const Icon = style.icon;
+              return (
+                <div key={log._id} className="flex items-start justify-between border-b border-gray-100 pb-3 last:border-0">
+                  <div className="flex items-start gap-3">
+                    <div className={`p-2 rounded-full mt-0.5 ${style.color}`}>
+                      <Icon size={16} />
+                    </div>
+                    <div>
+                      <p className="font-bold text-gray-800 text-sm">{log.action.replace(/_/g, ' ')}</p>
+                      <p className="text-xs text-gray-500">
+                        By: {log.user_id?.full_name || 'System'} ({log.user_id?.role || 'N/A'}) | IP: {log.ip_address}
+                      </p>
+                    </div>
+                  </div>
+                  <p className="text-xs text-gray-400 whitespace-nowrap ml-4">
+                    {new Date(log.timestamp).toLocaleString()}
+                  </p>
                 </div>
-             </div>
-             <p className="text-xs text-gray-400">Just now</p>
+              );
+            })}
           </div>
         </div>
       )}
