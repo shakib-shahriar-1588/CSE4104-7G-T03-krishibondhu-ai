@@ -4,7 +4,7 @@ import { useLanguage } from './context/LanguageContext';
 import { useAuth } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
 
-// --- CHECK THESE PATHS EXACTLY ---
+// Import Pages
 import HomePage from './pages/HomePage';
 import DiseasePage from './pages/DiseasePage';
 import ChatPage from './pages/ChatPage';
@@ -19,10 +19,12 @@ import SavedAdvicePage from './pages/SavedAdvicePage';
 import FertilizerPage from './pages/FertilizerPage';
 import CropRecPage from './pages/CropRecPage';
 import RemindersPage from './pages/RemindersPage';
+
 const BottomNav = () => {
   const location = useLocation();
   const path = location.pathname;
   const { lang } = useLanguage();
+  
   const navItems = [
     { name: lang === 'bn' ? 'হোম' : 'Home', path: '/', icon: Home },
     { name: lang === 'bn' ? 'রোগ' : 'Scan', path: '/disease', icon: Camera },
@@ -51,7 +53,10 @@ const TopNav = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
-  const handleLogout = () => { logout(); navigate('/login'); };
+  const handleLogout = () => {
+    logout();
+    navigate('/login');
+  };
 
   return (
     <div className="hidden md:flex bg-white shadow-sm px-8 py-4 justify-between items-center sticky top-0 z-50">
@@ -79,7 +84,9 @@ const TopNav = () => {
             <Link to="/profile" className="flex items-center gap-2 text-green-700 font-bold hover:text-green-800 transition bg-green-50 px-3 py-1.5 rounded-lg">
               <User size={18} /> {user.full_name}
             </Link>
-            <button onClick={handleLogout} className="text-red-500 hover:text-red-700 flex items-center gap-1"><LogOut size={18} /> {lang === 'bn' ? 'লগআউট' : 'Logout'}</button>
+            <button onClick={handleLogout} className="text-red-500 hover:text-red-700 flex items-center gap-1">
+              <LogOut size={18} /> {lang === 'bn' ? 'লগআউট' : 'Logout'}
+            </button>
           </div>
         ) : (
           <div className="flex gap-3 ml-4 pl-4 border-l border-gray-300">
@@ -96,7 +103,12 @@ function App() {
   return (
     <div className="min-h-screen bg-[#fcfdfa]">
       <TopNav />
-      <main className="pb-24 md:pb-8 md:px-8 md:max-w-7xl md:mx-auto">
+      
+      {/* 
+        FIXED: Changed pb-24 to pb-32. This ensures the content 
+        never hides behind the mobile bottom navigation bar.
+      */}
+      <main className="pb-32 md:pb-8 md:px-8 md:max-w-7xl md:mx-auto">
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/disease" element={<DiseasePage />} />
@@ -106,6 +118,7 @@ function App() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           
+          {/* Protected Routes */}
           <Route path="/crops" element={<ProtectedRoute><MyCropsPage /></ProtectedRoute>} />
           <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
           <Route path="/admin" element={<ProtectedRoute><AdminPage /></ProtectedRoute>} />
@@ -115,6 +128,7 @@ function App() {
           <Route path="/saved" element={<ProtectedRoute><SavedAdvicePage /></ProtectedRoute>} />
         </Routes>
       </main>
+      
       <BottomNav />
     </div>
   );
