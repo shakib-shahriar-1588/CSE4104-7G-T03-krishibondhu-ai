@@ -36,7 +36,7 @@ const ChatPage = () => {
         setMessages([{ sender: 'ai', text: lang === 'bn' ? 'হ্যালো! আমি কৃষিবন্ধু এআই। আপনার ফসলের যেকোনো সমস্যা বা প্রশ্ন আমাকে জানান।' : 'Hello! I am KrishiBondhu AI. Ask me any farming question.' }]);
       }
     } else {
-      setMessages([{ sender: 'ai', text: lang === 'bn' ? 'হ্যালো! আমি কৃষিবন্ধু এআই। আপনার ফসলের যেকোনো সমস্যা বা প্রশ্ন আমাকে জানান।' : 'Hello! I am KrishiBondhu AI. Ask me any farming question.' }]);
+      setMessages([{ sender: 'ai', text: lang === 'bn' ? 'হ্যালো! আমি কৃষিবন্ধু এআই।' : 'Hello! I am KrishiBondhu AI.' }]);
     }
   }, [user]);
 
@@ -116,13 +116,9 @@ const ChatPage = () => {
     }
   };
 
-  // NEW: Handle feedback submission
   const handleFeedback = async (messageId, rating, isFlagged) => {
-    if (!messageId) {
-      return alert(lang === 'bn' ? "অনুগ্রহ করে একটু অপেক্ষা করুন..." : "Please wait a moment for the message to save...");
-    }
+    if (!messageId) return; // Safety check
     
-    // Optional: Ask for a comment if flagging
     let comment = "";
     if (isFlagged) {
       comment = prompt(lang === 'bn' ? "কেন আপনি এটি ফ্ল্যাগ করছেন? (ঐচ্ছিক)" : "Why are you flagging this? (Optional)") || "User flagged this response.";
@@ -135,13 +131,10 @@ const ChatPage = () => {
         is_flagged: isFlagged,
         comment: comment
       });
-      
-      alert(isFlagged 
-        ? (lang === 'bn' ? "রেসপন্সটি অ্যাডমিনের কাছে ফ্ল্যাগ করা হয়েছে।" : "Response flagged for Admin review.") 
-        : (lang === 'bn' ? "মতামতের জন্য ধন্যবাদ!" : "Thank you for your feedback!"));
+      alert(isFlagged ? (lang === 'bn' ? "ফ্ল্যাগ করা হয়েছে।" : "Flagged.") : (lang === 'bn' ? "ধন্যবাদ!" : "Thank you!"));
     } catch (error) {
       console.error(error);
-      alert(lang === 'bn' ? "মতামত জানাতে সমস্যা হয়েছে।" : "Failed to submit feedback.");
+      alert(lang === 'bn' ? "সমস্যা হয়েছে।" : "Failed to submit feedback.");
     }
   };
 
@@ -190,29 +183,29 @@ const ChatPage = () => {
         aiReply = response.data.reply;
       }
 
-      // Save USER message
       if (activeSessionId && user) {
         await api.post('/chat/message', { 
           session_id: activeSessionId, sender: 'USER', content: dbText, image_url: savedImageUrl
         });
       }
 
-      // Update UI with AI Reply (Temporarily without ID)
+      // Temporary push WITHOUT ID so user sees it instantly
       setMessages((prev) => {
         const updated = [...prev];
         if (savedImageUrl) updated[updated.length - 1].image = savedImageUrl;
-        updated.push({ sender: 'ai', text: aiReply }); 
+        updated.push({ sender: 'ai', text: aiReply, isSaving: true }); // <-- isSaving state
         return updated;
       });
 
-      // Save AI message to DB and get the ID
       if (activeSessionId && user) {
         const savedAiMsg = await api.post('/chat/message', { session_id: activeSessionId, sender: 'AI', content: aiReply });
         
-        // Attach the DB ID to the message in UI so feedback buttons work
+        // Update the message with the DB ID and remove isSaving
         setMessages(prev => {
           const updated = [...prev];
-          updated[updated.length - 1]._id = savedAiMsg.data._id; 
+          const lastMsg = updated[updated.length - 1];
+          lastMsg._id = savedAiMsg.data._id; 
+          lastMsg.isSaving = false;
           return updated;
         });
         
@@ -247,7 +240,6 @@ const ChatPage = () => {
   return (
     <div className="flex h-[calc(100vh-80px)] md:h-[calc(100vh-140px)] bg-[#fcfdfa] rounded-xl overflow-hidden relative border border-gray-200 shadow-sm">
       
-      {/* SIDEBAR */}
       {user && (
         <div className={`absolute md:relative z-40 h-full bg-white border-r border-gray-200 flex flex-col w-64 transition-transform duration-300 ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}>
           <div className="p-4 border-b border-gray-200 flex justify-between items-center">
@@ -271,7 +263,6 @@ const ChatPage = () => {
         <div onClick={() => setIsSidebarOpen(false)} className="md:hidden fixed inset-0 bg-black/40 z-30"></div>
       )}
 
-      {/* MAIN CHAT AREA */}
       <div className="flex-1 flex flex-col h-full relative z-10 bg-[#fcfdfa]">
         <div className="flex justify-between items-center p-4 border-b border-gray-200 bg-white">
           <div className="flex items-center gap-2">
@@ -297,21 +288,22 @@ const ChatPage = () => {
                   <ReactMarkdown>{msg.text}</ReactMarkdown>
                 </div>
 
-                {/* FEEDBACK BUTTONS FOR AI MESSAGES */}
+                {/* FEEDBACK BUTTONS - Disabled if isSaving is true */}
                 {msg.sender === 'ai' && msg.text && msg.text !== "[ছবি আপলোড করা হয়েছে]" && (
-                  <div className="flex flex-wrap items-center gap-3 mt-4 pt-3 border-t border-gray-100">
-                    <button onClick={() => handleFeedback(msg._id, 'HELPFUL', false)} className="text-gray-400 hover:text-green-600 text-xs flex items-center gap-1 font-semibold transition">
+                  <div className={`flex flex-wrap items-center gap-3 mt-4 pt-3 border-t border-gray-100 transition-opacity ${msg.isSaving ? 'opacity-50' : 'opacity-100'}`}>
+                    <button disabled={msg.isSaving} onClick={() => handleFeedback(msg._id, 'HELPFUL', false)} className="text-gray-400 hover:text-green-600 text-xs flex items-center gap-1 font-semibold transition disabled:cursor-not-allowed">
                       <ThumbsUp size={14}/> Helpful
                     </button>
-                    <button onClick={() => handleFeedback(msg._id, 'NOT_HELPFUL', false)} className="text-gray-400 hover:text-red-600 text-xs flex items-center gap-1 font-semibold transition">
+                    <button disabled={msg.isSaving} onClick={() => handleFeedback(msg._id, 'NOT_HELPFUL', false)} className="text-gray-400 hover:text-red-600 text-xs flex items-center gap-1 font-semibold transition disabled:cursor-not-allowed">
                       <ThumbsDown size={14}/> Not Helpful
                     </button>
-                    <button onClick={() => handleFeedback(msg._id, 'NOT_HELPFUL', true)} className="text-gray-400 hover:text-yellow-600 text-xs flex items-center gap-1 font-semibold transition">
+                    <button disabled={msg.isSaving} onClick={() => handleFeedback(msg._id, 'NOT_HELPFUL', true)} className="text-gray-400 hover:text-yellow-600 text-xs flex items-center gap-1 font-semibold transition disabled:cursor-not-allowed">
                       <Flag size={14}/> Flag
                     </button>
                     <button className="text-gray-400 hover:text-blue-600 text-xs flex items-center gap-1 font-semibold transition">
                       <Bookmark size={14}/> Save
                     </button>
+                    {msg.isSaving && <span className="text-[10px] text-gray-400 ml-auto">(Saving...)</span>}
                   </div>
                 )}
               </div>
