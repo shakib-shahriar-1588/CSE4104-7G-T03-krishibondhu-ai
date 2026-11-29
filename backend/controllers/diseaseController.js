@@ -33,18 +33,14 @@ const analyzeCropImage = async (req, res) => {
     const imageUrl = cloudinaryResult.secure_url;
     const base64Image = req.file.buffer.toString("base64");
     
-    // IMPROVED PROMPT: Forces the AI to state the plant name first
+    // SMART PROMPT: Enforces lists and conditional disclaimer
     const systemPrompt = `You are KrishiBondhu AI, an expert agricultural pathologist. 
-    Analyze this plant image. 
-    1. Identify the plant/crop name (e.g., Tomato, Rice, Potato).
-    2. Identify the disease or pest. 
-    3. Provide a cure/treatment in Bangla. 
-    4. Ask 1 relevant follow-up question.
+    1. Identify the plant and the disease.
+    2. Provide the cure/treatment using a clear numbered list (1, 2, 3).
+    3. Ask 1 relevant follow-up question.
     
-    STRICT RULES:
-    1. DO NOT use any greetings.
-    2. Start your response IMMEDIATELY with the plant name and diagnosis.
-    3. Add this disclaimer at the very end: "AI suggestion, confirm with your Upazila Agriculture Officer."`;
+    IMPORTANT: Do NOT write long paragraphs. Do NOT use greetings. 
+    ONLY include a pesticide disclaimer if your cure specifically requires chemical sprays.`;
 
     const primaryModel = 'gemini-3.5-flash-lite';
     const fallbackModel = 'gemini-3.8-flash';
@@ -54,10 +50,7 @@ const analyzeCropImage = async (req, res) => {
         `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`,
         {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': process.env.GEMINI_API_KEY,
-          },
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
           body: JSON.stringify({
             system_instruction: { parts: [{ text: systemPrompt }] },
             contents: [{
@@ -81,7 +74,7 @@ const analyzeCropImage = async (req, res) => {
 
   } catch (error) {
     console.error("Disease Scan Error:", error);
-    res.status(500).json({ message: "Failed to analyze image. Please try again." });
+    res.status(500).json({ message: "Failed to analyze image." });
   }
 };
 
