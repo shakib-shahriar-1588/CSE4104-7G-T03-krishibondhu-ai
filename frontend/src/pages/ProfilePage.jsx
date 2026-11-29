@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, User, Mail, Phone, MapPin, Shield, LogOut, Edit2, Save, X } from 'lucide-react';
+import { ArrowLeft, User, Mail, Phone, MapPin, Shield, LogOut, Edit2, Save, X, ShieldAlert } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -111,7 +111,18 @@ const ProfilePage = () => {
               <button onClick={handleSave} disabled={loading} className="flex-1 bg-green-700 text-white font-bold py-3.5 rounded-xl flex items-center justify-center gap-2 hover:bg-green-800 transition disabled:bg-gray-400"><Save size={20} /> {loading ? 'Saving...' : 'Save Changes'}</button>
             </div>
           ) : (
-            <button onClick={() => { logout(); navigate('/login'); }} className="w-full bg-red-50 text-red-600 font-bold py-3.5 rounded-xl border border-red-100 flex items-center justify-center gap-2 hover:bg-red-100 transition"><LogOut size={20} /> {lang === 'bn' ? 'লগআউট করুন' : 'Logout'}</button>
+            <>
+              {/* ADMIN PANEL BUTTON (Only visible to Admins) */}
+              {user.role === 'ADMIN' && (
+                <Link to="/admin" className="w-full bg-red-50 text-red-600 font-bold py-3.5 rounded-xl border border-red-100 flex items-center justify-center gap-2 hover:bg-red-100 transition mb-3">
+                  <ShieldAlert size={20} /> {lang === 'bn' ? 'অ্যাডমিন প্যানেল' : 'Admin Panel'}
+                </Link>
+              )}
+              
+              <button onClick={() => { logout(); navigate('/login'); }} className="w-full bg-white text-gray-600 font-bold py-3.5 rounded-xl border border-gray-200 flex items-center justify-center gap-2 hover:bg-gray-50 transition">
+                <LogOut size={20} /> {lang === 'bn' ? 'লগআউট করুন' : 'Logout'}
+              </button>
+            </>
           )}
         </div>
       </div>
