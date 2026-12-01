@@ -3,8 +3,8 @@ const router = express.Router();
 const { 
   registerUser, 
   loginUser, 
-  forgotPassword, 
-  resetPassword, 
+  requestOtp, 
+  verifyOtpAndReset, 
   updateUserProfile 
 } = require('../controllers/authController');
 const { protect } = require('../middleware/authMiddleware');
@@ -13,8 +13,10 @@ const { loginLimiter, forgotPasswordLimiter } = require('../middleware/rateLimit
 // Public Routes
 router.post('/register', registerUser);
 router.post('/login', loginLimiter, loginUser);
-router.post('/forgotpassword', forgotPasswordLimiter, forgotPassword);
-router.put('/resetpassword/:resettoken', resetPassword);
+
+// OTP Reset Routes
+router.post('/request-otp', forgotPasswordLimiter, requestOtp);
+router.post('/verify-otp', verifyOtpAndReset);
 
 // Protected Routes
 router.put('/profile', protect, updateUserProfile);

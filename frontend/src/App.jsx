@@ -19,6 +19,7 @@ import SavedAdvicePage from './pages/SavedAdvicePage';
 import FertilizerPage from './pages/FertilizerPage';
 import CropRecPage from './pages/CropRecPage';
 import RemindersPage from './pages/RemindersPage';
+import ForgotPasswordPage from './pages/ForgotPasswordPage'; // <-- ADDED FOR OTP
 
 const BottomNav = () => {
   const location = useLocation();
@@ -104,10 +105,7 @@ function App() {
     <div className="min-h-screen bg-[#fcfdfa]">
       <TopNav />
       
-      {/* 
-        FIXED: Changed pb-24 to pb-32. This ensures the content 
-        never hides behind the mobile bottom navigation bar.
-      */}
+      {/* The Routes block is right here */}
       <main className="pb-32 md:pb-8 md:px-8 md:max-w-7xl md:mx-auto">
         <Routes>
           <Route path="/" element={<HomePage />} />
@@ -116,6 +114,7 @@ function App() {
           <Route path="/weather" element={<WeatherPage />} />
           <Route path="/guide" element={<FarmingGuidePage />} />
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/forgotpassword" element={<ForgotPasswordPage />} /> {/* <-- ADDED ROUTE */}
           <Route path="/register" element={<RegisterPage />} />
           
           {/* Protected Routes */}

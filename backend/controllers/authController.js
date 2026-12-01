@@ -3,32 +3,25 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const sendEmail = require('../utils/sendEmail');
-const logActivity = require('../utils/logger'); // <-- Added Logger
+const logActivity = require('../utils/logger');
 
 const generateToken = (id) => {
   return jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: '7d' }); 
 };
 
-// @desc    Register a new user
+// Register User
 const registerUser = async (req, res) => {
   try {
     const email = req.body.email.toLowerCase().trim();
     const { password, full_name } = req.body;
 
     const userExists = await User.findOne({ email });
-    if (userExists) {
-      return res.status(400).json({ message: 'User already exists' });
-    }
+    if (userExists) return res.status(400).json({ message: 'User already exists' });
 
     const salt = await bcrypt.genSalt(10);
     const password_hash = await bcrypt.hash(password, salt);
     
-    // SECURITY FIX: Force role to FARMER.
-    const user = await User.create({
-      full_name, email, password_hash, role: 'FARMER' 
-    });
-
-    // Optional: Log registration
+    const user = await User.create({ full_name, email, password_hash, role: 'FARMER' });
     await logActivity(user._id, 'USER_REGISTERED', 'User', user._id, req);
 
     res.status(201).json({
@@ -40,7 +33,7 @@ const registerUser = async (req, res) => {
   }
 };
 
-// @desc    Authenticate a user
+// Login User
 const loginUser = async (req, res) => {
   try {
     const email = req.body.email.toLowerCase().trim();
@@ -55,8 +48,6 @@ const loginUser = async (req, res) => {
     if (user && (await bcrypt.compare(password, user.password_hash))) {
       user.last_login = Date.now();
       await user.save();
-
-      // LOG THE SUCCESSFUL LOGIN
       await logActivity(user._id, 'LOGIN_SUCCESS', 'User', user._id, req);
 
       res.json({
@@ -72,60 +63,59 @@ const loginUser = async (req, res) => {
   }
 };
 
-// @desc    Forgot Password
-const forgotPassword = async (req, res) => {
+// 1. Request OTP for Password Reset
+const requestOtp = async (req, res) => {
   try {
     const user = await User.findOne({ email: req.body.email.toLowerCase().trim() });
     
+    // Security: Don't reveal if user exists or not
     if (!user) {
-      return res.status(200).json({ success: true, message: 'If that email exists, a reset link was sent.' });
+      return res.status(200).json({ success: true, message: 'If that email exists, an OTP was sent.' });
     }
 
-    const resetToken = crypto.randomBytes(20).toString('hex');
-    user.resetPasswordToken = crypto.createHash('sha256').update(resetToken).digest('hex');
-    user.resetPasswordExpire = Date.now() + 10 * 60 * 1000; 
+    // Generate 6-digit OTP
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const hashedOtp = crypto.createHash('sha256').update(otp).digest('hex');
+
+    user.resetOtp = hashedOtp;
+    user.resetOtpExpire = Date.now() + 10 * 60 * 1000; // 10 minutes
     await user.save();
 
-    const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
-    const resetUrl = `${clientUrl}/resetpassword/${resetToken}`;
-
-    const message = `You requested a password reset. Click this link: \n\n ${resetUrl}`;
+    const message = `Your KrishiBondhu AI password reset code is: ${otp}\n\nThis code will expire in 10 minutes.`;
 
     try {
-      await sendEmail({ email: user.email, subject: 'Password Reset', message });
-      res.status(200).json({ success: true, message: 'If that email exists, a reset link was sent.' });
+      await sendEmail({ email: user.email, subject: 'Password Reset OTP', message });
+      res.status(200).json({ success: true, message: 'OTP sent to email.' });
     } catch (error) {
-      user.resetPasswordToken = undefined;
-      user.resetPasswordExpire = undefined;
+      user.resetOtp = undefined;
+      user.resetOtpExpire = undefined;
       await user.save();
-      res.status(500).json({ message: 'Email service error' });
+      return res.status(500).json({ message: 'Email could not be sent' });
     }
   } catch (error) {
     res.status(500).json({ message: 'Process failed' });
   }
 };
 
-// @desc    Reset Password
-const resetPassword = async (req, res) => {
+// 2. Verify OTP and Reset Password
+const verifyOtpAndReset = async (req, res) => {
   try {
-    const resetPasswordToken = crypto
-      .createHash('sha256')
-      .update(req.params.resettoken)
-      .digest('hex');
+    const { email, otp, newPassword } = req.body;
+    const hashedOtp = crypto.createHash('sha256').update(otp).digest('hex');
 
     const user = await User.findOne({
-      resetPasswordToken,
-      resetPasswordExpire: { $gt: Date.now() },
+      email: email.toLowerCase().trim(),
+      resetOtp: hashedOtp,
+      resetOtpExpire: { $gt: Date.now() }
     });
 
-    if (!user) {
-      return res.status(400).json({ message: 'Invalid or expired token' });
-    }
+    if (!user) return res.status(400).json({ message: 'Invalid or expired OTP' });
 
     const salt = await bcrypt.genSalt(10);
-    user.password_hash = await bcrypt.hash(req.body.password, salt);
-    user.resetPasswordToken = undefined;
-    user.resetPasswordExpire = undefined;
+    user.password_hash = await bcrypt.hash(newPassword, salt);
+    
+    user.resetOtp = undefined;
+    user.resetOtpExpire = undefined;
     await user.save();
 
     res.status(200).json({ success: true, message: 'Password reset successful' });
@@ -134,7 +124,7 @@ const resetPassword = async (req, res) => {
   }
 };
 
-// @desc    Update user profile
+// Update Profile
 const updateUserProfile = async (req, res) => {
   try {
     const user = await User.findById(req.user._id);
@@ -157,9 +147,5 @@ const updateUserProfile = async (req, res) => {
 };
 
 module.exports = { 
-  registerUser, 
-  loginUser, 
-  forgotPassword, 
-  resetPassword, 
-  updateUserProfile 
+  registerUser, loginUser, requestOtp, verifyOtpAndReset, updateUserProfile 
 };
