@@ -77,7 +77,7 @@ const ChatPage = () => {
     try {
       const res = await api.get(`/chat/session/${sessionId}`);
       const formattedMessages = res.data.map(msg => ({
-        _id: msg._id, // Store ID for feedback
+        _id: msg._id, // Store ID for feedback/save
         sender: msg.sender === 'USER' ? 'user' : 'ai',
         text: msg.content,
         image: msg.image_url
@@ -117,7 +117,7 @@ const ChatPage = () => {
   };
 
   const handleFeedback = async (messageId, rating, isFlagged) => {
-    if (!messageId) return; // Safety check
+    if (!messageId) return;
     
     let comment = "";
     if (isFlagged) {
@@ -135,6 +135,18 @@ const ChatPage = () => {
     } catch (error) {
       console.error(error);
       alert(lang === 'bn' ? "সমস্যা হয়েছে।" : "Failed to submit feedback.");
+    }
+  };
+
+  // NEW: Function to Save Advice to Database
+  const handleSaveAdvice = async (text) => {
+    if (!user) return alert(lang === 'bn' ? "সংরক্ষণ করতে লগইন করুন।" : "Please login to save.");
+    try {
+      await api.post('/saved', { content: text });
+      alert(lang === 'bn' ? "পরামর্শটি সংরক্ষণ করা হয়েছে!" : "Advice saved successfully!");
+    } catch (error) {
+      console.error(error);
+      alert(lang === 'bn' ? "সংরক্ষণ করা সম্ভব হয়নি।" : "Failed to save advice.");
     }
   };
 
@@ -183,6 +195,7 @@ const ChatPage = () => {
         aiReply = response.data.reply;
       }
 
+      // Save USER message
       if (activeSessionId && user) {
         await api.post('/chat/message', { 
           session_id: activeSessionId, sender: 'USER', content: dbText, image_url: savedImageUrl
@@ -193,10 +206,11 @@ const ChatPage = () => {
       setMessages((prev) => {
         const updated = [...prev];
         if (savedImageUrl) updated[updated.length - 1].image = savedImageUrl;
-        updated.push({ sender: 'ai', text: aiReply, isSaving: true }); // <-- isSaving state
+        updated.push({ sender: 'ai', text: aiReply, isSaving: true }); 
         return updated;
       });
 
+      // Save AI message to DB and get the ID
       if (activeSessionId && user) {
         const savedAiMsg = await api.post('/chat/message', { session_id: activeSessionId, sender: 'AI', content: aiReply });
         
@@ -240,6 +254,7 @@ const ChatPage = () => {
   return (
     <div className="flex h-[calc(100vh-80px)] md:h-[calc(100vh-140px)] bg-[#fcfdfa] rounded-xl overflow-hidden relative border border-gray-200 shadow-sm">
       
+      {/* SIDEBAR */}
       {user && (
         <div className={`absolute md:relative z-40 h-full bg-white border-r border-gray-200 flex flex-col w-64 transition-transform duration-300 ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}>
           <div className="p-4 border-b border-gray-200 flex justify-between items-center">
@@ -263,6 +278,7 @@ const ChatPage = () => {
         <div onClick={() => setIsSidebarOpen(false)} className="md:hidden fixed inset-0 bg-black/40 z-30"></div>
       )}
 
+      {/* MAIN CHAT AREA */}
       <div className="flex-1 flex flex-col h-full relative z-10 bg-[#fcfdfa]">
         <div className="flex justify-between items-center p-4 border-b border-gray-200 bg-white">
           <div className="flex items-center gap-2">
@@ -288,7 +304,7 @@ const ChatPage = () => {
                   <ReactMarkdown>{msg.text}</ReactMarkdown>
                 </div>
 
-                {/* FEEDBACK BUTTONS - Disabled if isSaving is true */}
+                {/* FEEDBACK AND SAVE BUTTONS FOR AI MESSAGES */}
                 {msg.sender === 'ai' && msg.text && msg.text !== "[ছবি আপলোড করা হয়েছে]" && (
                   <div className={`flex flex-wrap items-center gap-3 mt-4 pt-3 border-t border-gray-100 transition-opacity ${msg.isSaving ? 'opacity-50' : 'opacity-100'}`}>
                     <button disabled={msg.isSaving} onClick={() => handleFeedback(msg._id, 'HELPFUL', false)} className="text-gray-400 hover:text-green-600 text-xs flex items-center gap-1 font-semibold transition disabled:cursor-not-allowed">
@@ -300,9 +316,12 @@ const ChatPage = () => {
                     <button disabled={msg.isSaving} onClick={() => handleFeedback(msg._id, 'NOT_HELPFUL', true)} className="text-gray-400 hover:text-yellow-600 text-xs flex items-center gap-1 font-semibold transition disabled:cursor-not-allowed">
                       <Flag size={14}/> Flag
                     </button>
-                    <button className="text-gray-400 hover:text-blue-600 text-xs flex items-center gap-1 font-semibold transition">
+                    
+                    {/* SAVE BUTTON LOGIC ATTACHED HERE */}
+                    <button onClick={() => handleSaveAdvice(msg.text)} className="text-gray-400 hover:text-blue-600 text-xs flex items-center gap-1 font-semibold transition">
                       <Bookmark size={14}/> Save
                     </button>
+                    
                     {msg.isSaving && <span className="text-[10px] text-gray-400 ml-auto">(Saving...)</span>}
                   </div>
                 )}
