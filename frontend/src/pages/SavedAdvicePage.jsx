@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { ArrowLeft, Bookmark, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import ReactMarkdown from 'react-markdown'; // <-- ADDED IMPORT
 import { useLanguage } from '../context/LanguageContext';
 import api from '../api/axios';
 
@@ -30,7 +31,6 @@ const SavedAdvicePage = () => {
 
     try {
       await api.delete(`/saved/${id}`);
-      // Remove from UI only AFTER the backend confirms deletion
       setAdvices(advices.filter(adv => adv._id !== id));
     } catch (error) {
       alert(lang === 'bn' ? "মুছে ফেলা সম্ভব হয়নি।" : "Failed to delete.");
@@ -59,9 +59,12 @@ const SavedAdvicePage = () => {
               <p className="text-xs text-gray-400 mb-2">
                 {new Date(advice.created_at).toLocaleDateString(lang === 'bn' ? 'bn-BD' : 'en-GB')}
               </p>
-              <div className="text-gray-700 leading-relaxed text-sm whitespace-pre-line pr-8">
-                {advice.content}
+              
+              {/* FIXED: Using ReactMarkdown with Tailwind typography classes */}
+              <div className="text-gray-700 leading-relaxed text-sm prose prose-sm max-w-none pr-8">
+                <ReactMarkdown>{advice.content}</ReactMarkdown>
               </div>
+
               <button 
                 onClick={() => deleteAdvice(advice._id)}
                 className="absolute top-4 right-4 text-red-400 hover:text-red-600 transition p-2 bg-red-50 rounded-lg"
