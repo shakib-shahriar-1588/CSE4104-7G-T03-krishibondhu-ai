@@ -3,30 +3,39 @@ const SavedRecommendation = require('../models/SavedRecommendation');
 // @desc    Save an advice
 const saveAdvice = async (req, res) => {
   try {
+    console.log("Saving advice for user:", req.user._id);
     const { content } = req.body;
-    if (!content) return res.status(400).json({ message: 'Content is required' });
+    
+    if (!content) {
+      console.log("Error: No content provided");
+      return res.status(400).json({ message: 'Content is required' });
+    }
 
     const saved = await SavedRecommendation.create({
       user_id: req.user._id,
       content
     });
+    
+    console.log("Saved successfully:", saved._id);
     res.status(201).json(saved);
   } catch (error) {
-    res.status(500).json({ message: 'Failed to save advice' });
+    console.error("Save Error:", error);
+    res.status(500).json({ message: 'Failed to save advice', error: error.message });
   }
 };
 
-// @desc    Get all saved advice for a user
+// @desc    Get all saved advice
 const getSavedAdvice = async (req, res) => {
   try {
     const saved = await SavedRecommendation.find({ user_id: req.user._id }).sort({ created_at: -1 });
     res.status(200).json(saved);
   } catch (error) {
+    console.error("Fetch Error:", error);
     res.status(500).json({ message: 'Failed to fetch saved advice' });
   }
 };
 
-// @desc    Delete a saved advice
+// @desc    Delete an advice
 const deleteSavedAdvice = async (req, res) => {
   try {
     const saved = await SavedRecommendation.findById(req.params.id);
@@ -39,6 +48,7 @@ const deleteSavedAdvice = async (req, res) => {
     await saved.deleteOne();
     res.status(200).json({ message: 'Deleted successfully' });
   } catch (error) {
+    console.error("Delete Error:", error);
     res.status(500).json({ message: 'Failed to delete' });
   }
 };
