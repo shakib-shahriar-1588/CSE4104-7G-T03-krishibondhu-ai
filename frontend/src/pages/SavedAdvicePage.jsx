@@ -1,19 +1,40 @@
+import { useState, useEffect } from 'react';
 import { ArrowLeft, Bookmark, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { useState } from 'react';
 import { useLanguage } from '../context/LanguageContext';
+import api from '../api/axios';
 
 const SavedAdvicePage = () => {
   const { lang, toggleLang } = useLanguage();
-  
-  // Mock data for UI demonstration
-  const [advices, setAdvices] = useState([
-    { id: 1, date: '২০ নভেম্বর, ২০২৬', text: 'ধান গাছের পাতা হলুদ হওয়ার প্রধান কারণ নাইট্রোজেনের অভাব। ইউরিয়া সার প্রয়োগ করুন।' },
-    { id: 2, date: '১৮ নভেম্বর, ২০২৬', text: 'টমেটো গাছে ব্লাইট রোগ দেখা দিলে আক্রান্ত গাছ তুলে ফেলুন এবং ছত্রাকনাশক স্প্রে করুন।' }
-  ]);
+  const [advices, setAdvices] = useState([]);
+  const [loading, setLoading] = useState(true);
 
-  const deleteAdvice = (id) => {
-    setAdvices(advices.filter(adv => adv.id !== id));
+  useEffect(() => {
+    fetchSavedAdvice();
+  }, []);
+
+  const fetchSavedAdvice = async () => {
+    try {
+      const res = await api.get('/saved');
+      setAdvices(res.data);
+    } catch (error) {
+      console.error(error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const deleteAdvice = async (id) => {
+    const confirm = window.confirm(lang === 'bn' ? 'মুছে ফেলতে চান?' : 'Are you sure you want to delete?');
+    if (!confirm) return;
+
+    try {
+      await api.delete(`/saved/${id}`);
+      // Remove from UI only AFTER the backend confirms deletion
+      setAdvices(advices.filter(adv => adv._id !== id));
+    } catch (error) {
+      alert(lang === 'bn' ? "মুছে ফেলা সম্ভব হয়নি।" : "Failed to delete.");
+    }
   };
 
   return (
@@ -24,20 +45,26 @@ const SavedAdvicePage = () => {
         <button onClick={toggleLang} className="border border-gray-300 px-3 py-1 rounded-lg text-sm font-semibold text-gray-700 bg-white">বাং | EN</button>
       </div>
 
-      {advices.length === 0 ? (
+      {loading ? (
+        <div className="flex justify-center py-10"><div className="w-8 h-8 border-4 border-green-200 border-t-green-700 rounded-full animate-spin"></div></div>
+      ) : advices.length === 0 ? (
         <div className="text-center py-10 bg-white rounded-2xl border border-dashed border-gray-300">
           <Bookmark size={48} className="mx-auto text-gray-300 mb-2" />
-          <p className="text-gray-500">আপনার কোনো সংরক্ষিত পরামর্শ নেই।</p>
+          <p className="text-gray-500">{lang === 'bn' ? 'আপনার কোনো সংরক্ষিত পরামর্শ নেই।' : 'No saved advice found.'}</p>
         </div>
       ) : (
         <div className="space-y-4">
           {advices.map((advice) => (
-            <div key={advice.id} className="bg-white p-5 rounded-2xl border border-gray-200 shadow-sm relative">
-              <p className="text-xs text-gray-400 mb-2">{advice.date}</p>
-              <p className="text-gray-700 leading-relaxed text-sm">{advice.text}</p>
+            <div key={advice._id} className="bg-white p-5 rounded-2xl border border-gray-200 shadow-sm relative">
+              <p className="text-xs text-gray-400 mb-2">
+                {new Date(advice.created_at).toLocaleDateString(lang === 'bn' ? 'bn-BD' : 'en-GB')}
+              </p>
+              <div className="text-gray-700 leading-relaxed text-sm whitespace-pre-line pr-8">
+                {advice.content}
+              </div>
               <button 
-                onClick={() => deleteAdvice(advice.id)}
-                className="absolute top-4 right-4 text-red-400 hover:text-red-600 transition"
+                onClick={() => deleteAdvice(advice._id)}
+                className="absolute top-4 right-4 text-red-400 hover:text-red-600 transition p-2 bg-red-50 rounded-lg"
               >
                 <Trash2 size={18} />
               </button>
