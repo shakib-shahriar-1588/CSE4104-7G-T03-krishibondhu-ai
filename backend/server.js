@@ -14,6 +14,7 @@ const farmRoutes = require('./routes/farmRoutes');
 const chatRoutes = require('./routes/chatRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const feedbackRoutes = require('./routes/feedbackRoutes');
+const savedRoutes = require('./routes/savedRoutes');
 
 // Load environment variables
 dotenv.config();
@@ -36,7 +37,8 @@ app.use('/api/disease', diseaseRoutes);
 app.use('/api/records', farmRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/admin', adminRoutes); 
-app.use('/api/feedback', feedbackRoutes);// <-- Now this works perfectly
+app.use('/api/feedback', feedbackRoutes);
+app.use('/api/saved', savedRoutes);// <-- Now this works perfectly
 
 // Test Route
 app.get('/', (req, res) => {
