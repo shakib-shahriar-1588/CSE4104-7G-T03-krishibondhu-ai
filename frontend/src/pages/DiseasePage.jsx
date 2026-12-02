@@ -12,7 +12,6 @@ const DiseasePage = () => {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
   
-  // Two separate refs for Camera and Gallery
   const cameraInputRef = useRef(null);
   const galleryInputRef = useRef(null);
 
@@ -37,6 +36,8 @@ const DiseasePage = () => {
     try {
       const formData = new FormData();
       formData.append('image', selectedImage);
+      formData.append('lang', lang); // <-- ADDED LANG
+      
       const response = await api.post('/disease/scan', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
       
       setTimeout(() => {
@@ -62,10 +63,7 @@ const DiseasePage = () => {
 
       {!result && !loading && (
         <div className="animate-fade-in">
-          {/* CAMERA INPUT (capture="environment") */}
           <input type="file" accept="image/*" capture="environment" ref={cameraInputRef} onChange={handleImageChange} className="hidden" />
-          
-          {/* GALLERY INPUT (no capture) */}
           <input type="file" accept="image/*" ref={galleryInputRef} onChange={handleImageChange} className="hidden" />
           
           <button onClick={() => cameraInputRef.current.click()} className="w-full bg-[#1b5e20] text-white p-6 rounded-3xl mb-4 flex items-center gap-4 shadow-md hover:bg-green-800 transition">
