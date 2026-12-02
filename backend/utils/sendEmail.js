@@ -1,26 +1,30 @@
-const { Resend } = require('resend');
-const resend = new Resend(process.env.RESEND_API_KEY);
+const axios = require('axios');
 
 const sendEmail = async (options) => {
   try {
-    const { data, error } = await resend.emails.send({
-      // Resend's test sender. For production, verify your own domain.
-      from: 'KrishiBondhu AI <onboarding@resend.dev>', 
-      to: [options.email],
-      subject: options.subject,
-      text: options.message,
-    });
-
-    if (error) {
-      console.error('Resend API Error:', error);
-      throw new Error(error.message);
-    }
-
-    console.log('Email sent successfully via Resend:', data);
-    return data;
+    const response = await axios.post(
+      'https://api.brevo.com/v3/smtp/email',
+      {
+        // Replace with the email address you verified in Step 2
+        sender: { name: 'KrishiBondhu AI', email: 'your_verified_email@gmail.com' }, 
+        to: [{ email: options.email }],
+        subject: options.subject,
+        textContent: options.message,
+      },
+      {
+        headers: {
+          'api-key': process.env.BREVO_API_KEY,
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+      }
+    );
+    
+    console.log('Email sent successfully via Brevo:', response.data.messageId);
+    return response.data;
   } catch (error) {
-    console.error('Failed to send email:', error.message);
-    throw error;
+    console.error('Failed to send email via Brevo:', error.response?.data || error.message);
+    throw new Error('Email could not be sent');
   }
 };
 
