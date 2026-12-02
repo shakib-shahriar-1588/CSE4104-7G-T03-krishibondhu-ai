@@ -1,23 +1,27 @@
-const nodemailer = require('nodemailer');
+const { Resend } = require('resend');
+const resend = new Resend(process.env.RESEND_API_KEY);
 
 const sendEmail = async (options) => {
-  const transporter = nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
-    port: process.env.SMTP_PORT,
-    auth: {
-      user: process.env.SMTP_EMAIL,
-      pass: process.env.SMTP_PASSWORD,
-    },
-  });
+  try {
+    const { data, error } = await resend.emails.send({
+      // Resend's test sender. For production, verify your own domain.
+      from: 'KrishiBondhu AI <onboarding@resend.dev>', 
+      to: [options.email],
+      subject: options.subject,
+      text: options.message,
+    });
 
-  const mailOptions = {
-    from: `KrishiBondhu AI <${process.env.SMTP_EMAIL}>`,
-    to: options.email,
-    subject: options.subject,
-    text: options.message,
-  };
+    if (error) {
+      console.error('Resend API Error:', error);
+      throw new Error(error.message);
+    }
 
-  await transporter.sendMail(mailOptions);
+    console.log('Email sent successfully via Resend:', data);
+    return data;
+  } catch (error) {
+    console.error('Failed to send email:', error.message);
+    throw error;
+  }
 };
 
 module.exports = sendEmail;
