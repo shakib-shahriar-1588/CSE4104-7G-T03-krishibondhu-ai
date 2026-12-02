@@ -16,6 +16,10 @@ const analyzeCropImage = async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ message: "Please upload an image" });
 
+    // Get language from the request body (passed from frontend)
+    const lang = req.body.lang || 'bn';
+    const targetLanguage = lang === 'bn' ? 'Bangla' : 'English';
+
     const uploadFromBuffer = (req) => {
       return new Promise((resolve, reject) => {
         const cld_upload_stream = cloudinary.uploader.upload_stream(
@@ -33,8 +37,8 @@ const analyzeCropImage = async (req, res) => {
     const imageUrl = cloudinaryResult.secure_url;
     const base64Image = req.file.buffer.toString("base64");
     
-    // SMART PROMPT: Enforces lists and conditional disclaimer
     const systemPrompt = `You are KrishiBondhu AI, an expert agricultural pathologist. 
+    You MUST reply in ${targetLanguage}.
     1. Identify the plant and the disease.
     2. Provide the cure/treatment using a clear numbered list (1, 2, 3).
     3. Ask 1 relevant follow-up question.
@@ -68,7 +72,7 @@ const analyzeCropImage = async (req, res) => {
     if (!response.ok) response = await callGemini(fallbackModel);
 
     const data = await response.json();
-    const aiAdvice = data.candidates?.[0]?.content?.parts?.[0]?.text || "ছবিটি বিশ্লেষণ করা সম্ভব হয়নি।";
+    const aiAdvice = data.candidates?.[0]?.content?.parts?.[0]?.text || (lang === 'bn' ? "ছবিটি বিশ্লেষণ করা সম্ভব হয়নি।" : "Could not analyze the image.");
 
     res.status(200).json({ success: true, image_url: imageUrl, ai_analysis: aiAdvice });
 

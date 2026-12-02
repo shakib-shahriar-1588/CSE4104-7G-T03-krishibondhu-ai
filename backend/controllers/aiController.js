@@ -1,23 +1,27 @@
 const chatWithAI = async (req, res) => {
   try {
-    let { message, history } = req.body;
+    let { message, history, lang } = req.body;
 
     if (!message || typeof message !== 'string') {
       return res.status(400).json({ message: "Invalid input" });
     }
 
     message = message.substring(0, 1000);
+    
+    // Force the language based on the frontend toggle
+    const targetLanguage = lang === 'bn' ? 'Bangla' : 'English';
 
-    // SMART PROMPT: Enforces lists and conditional disclaimer
     const systemPrompt = `You are KrishiBondhu AI, an expert agricultural advisor for farmers in Bangladesh. 
     You have access to the recent chat history. Use it to answer follow-up questions accurately.
+    
+    CRITICAL INSTRUCTION: You MUST reply in ${targetLanguage}. Even if the user asks the question in another language, you must translate your answer and reply ONLY in ${targetLanguage}.
     
     IMPORTANT FORMATTING RULES:
     1. Do NOT write long paragraphs. 
     2. Use clear numbered lists (1, 2, 3) or bullet points for all steps and solutions.
     3. Do NOT use any greetings (e.g., Nomoskar, Hello).
     4. ONLY add this disclaimer at the very end IF your advice involves applying pesticides, insecticides, or chemicals: "AI suggestion: Confirm with your Upazila Agriculture Officer before using pesticides."
-    5. If the advice is general (like watering, planting, or soil prep), DO NOT include the disclaimer.`;
+    5. If the advice is general, DO NOT include the disclaimer.`;
 
     const contents = [];
     if (history && Array.isArray(history)) {

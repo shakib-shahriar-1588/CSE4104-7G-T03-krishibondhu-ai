@@ -182,6 +182,7 @@ const ChatPage = () => {
       if (selectedImage) {
         const formData = new FormData();
         formData.append('image', selectedImage);
+        formData.append('lang', lang); // <-- ADDED LANG
         const response = await api.post('/disease/scan', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
         aiReply = response.data.ai_analysis;
         savedImageUrl = response.data.image_url;
@@ -190,7 +191,8 @@ const ChatPage = () => {
           role: msg.sender === 'user' ? 'user' : 'model',
           parts: [{ text: msg.text }]
         }));
-        const response = await api.post('/ai/chat', { message: messageText, history: chatHistory });
+        // ADDED LANG TO PAYLOAD
+        const response = await api.post('/ai/chat', { message: messageText, history: chatHistory, lang: lang });
         aiReply = response.data.reply;
       }
 
@@ -249,6 +251,7 @@ const ChatPage = () => {
   return (
     <div className="flex h-[calc(100vh-80px)] md:h-[calc(100vh-140px)] bg-[#fcfdfa] rounded-xl overflow-hidden relative border border-gray-200 shadow-sm">
       
+      {/* SIDEBAR */}
       {user && (
         <div className={`absolute md:relative z-40 h-full bg-white border-r border-gray-200 flex flex-col w-64 transition-transform duration-300 ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}>
           <div className="p-4 border-b border-gray-200 flex justify-between items-center">
@@ -272,6 +275,7 @@ const ChatPage = () => {
         <div onClick={() => setIsSidebarOpen(false)} className="md:hidden fixed inset-0 bg-black/40 z-30"></div>
       )}
 
+      {/* MAIN CHAT AREA */}
       <div className="flex-1 flex flex-col h-full relative z-10 bg-[#fcfdfa]">
         <div className="flex justify-between items-center p-4 border-b border-gray-200 bg-white">
           <div className="flex items-center gap-2">
