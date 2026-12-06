@@ -112,7 +112,7 @@ function App() {
           <Route path="/chat" element={<ChatPage />} />
           
           {/* CORRECT ROUTE FOR WEATHER */}
-          <Route path="/weather" element={<WeatherPage />} /> 
+          <Route path="/weather" element={<WeatherPage />} />
           
           <Route path="/guide" element={<FarmingGuidePage />} />
           <Route path="/login" element={<LoginPage />} />

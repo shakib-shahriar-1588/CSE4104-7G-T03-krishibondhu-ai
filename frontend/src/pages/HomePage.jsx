@@ -40,11 +40,10 @@ const HomePage = () => {
           <div><h3 className="text-[15px] md:text-lg font-bold text-gray-800 leading-tight">{lang === 'bn' ? 'AI-কে জিজ্ঞাসা' : 'Ask AI'}</h3></div>
         </Link>
         
-        {/* WEATHER CARD */}
-        <Link to="/weather" className="bg-white p-3 md:p-4 rounded-2xl shadow-sm border border-gray-100 flex flex-col justify-between min-h-[110px] md:min-h-[130px] hover:shadow-md transition">
-          <Cloud size={24} className="text-green-700 mb-2 md:w-7 md:h-7" />
-          <div><h3 className="text-[15px] md:text-lg font-bold text-gray-800 leading-tight">{lang === 'bn' ? 'আবহাওয়া' : 'Weather'}</h3></div>
-        </Link>
+        <Link to="/weather" className="bg-white p-3 md:p-4 ...">
+  <Cloud size={24} className="text-green-700 mb-2 md:w-7 md:h-7" />
+  <div><h3 className="text-[15px] md:text-lg font-bold text-gray-800 leading-tight">{lang === 'bn' ? 'আবহাওয়া' : 'Weather'}</h3></div>
+</Link>
 
         <Link to="/crops" className="bg-white p-3 md:p-4 rounded-2xl shadow-sm border border-gray-100 flex flex-col justify-between min-h-[110px] md:min-h-[130px] hover:shadow-md transition">
           <Leaf size={24} className="text-green-700 mb-2 md:w-7 md:h-7" />
