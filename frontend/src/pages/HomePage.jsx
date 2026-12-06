@@ -16,18 +16,15 @@ const HomePage = () => {
 
   return (
     <div className="p-4 md:p-8 max-w-6xl mx-auto">
-      {/* Mobile Top Bar */}
       <div className="flex justify-between items-center mb-4 md:hidden">
         <div className="text-green-700"><Leaf size={28} /></div>
         <button onClick={toggleLang} className="bg-green-700 text-white px-3 py-1.5 rounded-lg text-sm font-semibold">{lang === 'bn' ? 'English' : 'বাংলা'}</button>
       </div>
 
-      {/* Greeting */}
       <h1 className="text-2xl md:text-3xl font-bold text-gray-800 mb-5 md:mb-6">
         {lang === 'bn' ? `Hello, ${user?.full_name?.split(' ')[0] || 'কৃষক ভাই'}` : `Hello, ${user?.full_name?.split(' ')[0] || 'Farmer'}`}
       </h1>
 
-      {/* Primary Action Card */}
       <Link to="/disease" className="block bg-[#1b5e20] text-white p-4 md:p-5 rounded-3xl mb-5 md:mb-6 shadow-md flex items-center gap-3 md:gap-4 hover:bg-green-800 transition">
         <div className="bg-white/20 p-2.5 md:p-3 rounded-full"><Camera size={28} className="text-yellow-300 md:w-8 md:h-8" /></div>
         <div>
@@ -36,15 +33,14 @@ const HomePage = () => {
         </div>
       </Link>
 
-      {/* 8 Feature Grid - Optimized for Mobile */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-4 mb-6 md:mb-8">
         
-        {/* Card Template */}
         <Link to="/chat" className="bg-white p-3 md:p-4 rounded-2xl shadow-sm border border-gray-100 flex flex-col justify-between min-h-[110px] md:min-h-[130px] hover:shadow-md transition">
           <MessageSquare size={24} className="text-green-700 mb-2 md:w-7 md:h-7" />
           <div><h3 className="text-[15px] md:text-lg font-bold text-gray-800 leading-tight">{lang === 'bn' ? 'AI-কে জিজ্ঞাসা' : 'Ask AI'}</h3></div>
         </Link>
         
+        {/* WEATHER CARD */}
         <Link to="/weather" className="bg-white p-3 md:p-4 rounded-2xl shadow-sm border border-gray-100 flex flex-col justify-between min-h-[110px] md:min-h-[130px] hover:shadow-md transition">
           <Cloud size={24} className="text-green-700 mb-2 md:w-7 md:h-7" />
           <div><h3 className="text-[15px] md:text-lg font-bold text-gray-800 leading-tight">{lang === 'bn' ? 'আবহাওয়া' : 'Weather'}</h3></div>
@@ -81,7 +77,6 @@ const HomePage = () => {
         </Link>
       </div>
 
-      {/* Helpline Button */}
       <button onClick={handleHelp} className="w-full bg-green-700 text-white font-semibold py-3.5 md:py-4 rounded-2xl flex items-center justify-center gap-2 shadow-md hover:bg-green-800 transition text-sm md:text-base">
         <Phone size={18} className="md:w-5 md:h-5" /> {lang === 'bn' ? 'সাহায্য ও হেল্পলাইন (কল করুন)' : 'Help & Helpline (Call)'}
       </button>

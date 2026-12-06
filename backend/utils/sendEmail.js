@@ -5,8 +5,8 @@ const sendEmail = async (options) => {
     const response = await axios.post(
       'https://api.brevo.com/v3/smtp/email',
       {
-        // Replace with the email address you verified in Step 2
-        sender: { name: 'KrishiBondhu AI', email: 'your_verified_email@gmail.com' }, 
+        // ⚠️ CHANGE THIS to the exact email you verified in Brevo
+        sender: { name: 'KrishiBondhu AI', email: 'shskib098@@gmail.com' }, 
         to: [{ email: options.email }],
         subject: options.subject,
         textContent: options.message,
@@ -23,6 +23,7 @@ const sendEmail = async (options) => {
     console.log('Email sent successfully via Brevo:', response.data.messageId);
     return response.data;
   } catch (error) {
+    // This will print the exact reason Brevo rejected the email to your Render logs
     console.error('Failed to send email via Brevo:', error.response?.data || error.message);
     throw new Error('Email could not be sent');
   }

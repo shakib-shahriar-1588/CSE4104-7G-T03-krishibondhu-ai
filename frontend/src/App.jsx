@@ -8,18 +8,18 @@ import ProtectedRoute from './components/ProtectedRoute';
 import HomePage from './pages/HomePage';
 import DiseasePage from './pages/DiseasePage';
 import ChatPage from './pages/ChatPage';
-import WeatherPage from './pages/WeatherPage';
+import WeatherPage from './pages/WeatherPage'; // <-- WEATHER IMPORTED
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import MyCropsPage from './pages/MyCropsPage';
 import FarmingGuidePage from './pages/FarmingGuidePage';
 import ProfilePage from './pages/ProfilePage';
 import AdminPage from './pages/AdminPage';
-import SavedAdvicePage from './pages/SavedAdvicePage';
+import SavedAdvicePage from './pages/SavedAdvicePage'; // <-- SAVED ADVICE IMPORTED
 import FertilizerPage from './pages/FertilizerPage';
 import CropRecPage from './pages/CropRecPage';
 import RemindersPage from './pages/RemindersPage';
-import ForgotPasswordPage from './pages/ForgotPasswordPage'; // <-- ADDED FOR OTP
+import ForgotPasswordPage from './pages/ForgotPasswordPage';
 
 const BottomNav = () => {
   const location = useLocation();
@@ -105,25 +105,28 @@ function App() {
     <div className="min-h-screen bg-[#fcfdfa]">
       <TopNav />
       
-      {/* The Routes block is right here */}
       <main className="pb-32 md:pb-8 md:px-8 md:max-w-7xl md:mx-auto">
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/disease" element={<DiseasePage />} />
           <Route path="/chat" element={<ChatPage />} />
-          <Route path="/weather" element={<WeatherPage />} />
+          
+          {/* CORRECT ROUTE FOR WEATHER */}
+          <Route path="/weather" element={<WeatherPage />} /> 
+          
           <Route path="/guide" element={<FarmingGuidePage />} />
           <Route path="/login" element={<LoginPage />} />
-          <Route path="/forgotpassword" element={<ForgotPasswordPage />} /> {/* <-- ADDED ROUTE */}
+          <Route path="/forgotpassword" element={<ForgotPasswordPage />} />
           <Route path="/register" element={<RegisterPage />} />
           
-          {/* Protected Routes */}
           <Route path="/crops" element={<ProtectedRoute><MyCropsPage /></ProtectedRoute>} />
           <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
           <Route path="/admin" element={<ProtectedRoute><AdminPage /></ProtectedRoute>} />
           <Route path="/fertilizer" element={<ProtectedRoute><FertilizerPage /></ProtectedRoute>} />
           <Route path="/recommendation" element={<ProtectedRoute><CropRecPage /></ProtectedRoute>} />
           <Route path="/reminders" element={<ProtectedRoute><RemindersPage /></ProtectedRoute>} />
+          
+          {/* CORRECT ROUTE FOR SAVED ADVICE */}
           <Route path="/saved" element={<ProtectedRoute><SavedAdvicePage /></ProtectedRoute>} />
         </Routes>
       </main>
