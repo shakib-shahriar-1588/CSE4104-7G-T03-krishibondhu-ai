@@ -10,7 +10,10 @@ const userSchema = new mongoose.Schema({
   district: { type: String },
   upazila: { type: String },
   account_status: { type: String, enum: ['ACTIVE', 'SUSPENDED'], default: 'ACTIVE' },
-  last_login: { type: Date }
+  last_login: { type: Date },
+  
+  // NEW: Field for Google Authenticator
+  totpSecret: { type: String } 
 }, { 
   timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' } 
 });

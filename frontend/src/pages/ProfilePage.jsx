@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, User, Mail, Phone, MapPin, Shield, LogOut, Edit2, Save, X, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, User, Mail, Phone, MapPin, Shield, LogOut, Edit2, Save, X, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -14,12 +14,18 @@ const ProfilePage = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   
+  // Form State
   const [formData, setFormData] = useState({
     full_name: user?.full_name || '',
     phone: user?.phone || '',
     district: user?.district || '',
     upazila: user?.upazila || ''
   });
+
+  // TOTP State
+  const [qrCode, setQrCode] = useState('');
+  const [totpSecret, setTotpSecret] = useState('');
+  const [totpLoading, setTotpLoading] = useState(false);
 
   const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
 
@@ -37,6 +43,19 @@ const ProfilePage = () => {
     }
   };
 
+  const handleSetupTotp = async () => {
+    setTotpLoading(true);
+    try {
+      const res = await api.post('/auth/generate-totp');
+      setQrCode(res.data.qrCodeUrl);
+      setTotpSecret(res.data.secret);
+    } catch (err) {
+      alert(lang === 'bn' ? 'QR কোড তৈরি করা সম্ভব হয়নি।' : 'Failed to generate Authenticator setup.');
+    } finally {
+      setTotpLoading(false);
+    }
+  };
+
   if (!user) return null;
   const initial = user.full_name ? user.full_name.charAt(0).toUpperCase() : 'U';
 
@@ -50,8 +69,10 @@ const ProfilePage = () => {
 
       {error && <div className="bg-red-50 text-red-600 p-3 rounded-xl mb-4 text-sm">{error}</div>}
 
-      <div className="animate-fade-in">
-        <div className="bg-white rounded-3xl border border-gray-200 shadow-sm overflow-hidden mb-6 relative">
+      <div className="animate-fade-in space-y-6">
+        
+        {/* --- MAIN PROFILE CARD --- */}
+        <div className="bg-white rounded-3xl border border-gray-200 shadow-sm overflow-hidden relative">
           {!isEditing && (
             <button onClick={() => setIsEditing(true)} className="absolute top-4 right-4 bg-white/20 text-white p-2 rounded-full hover:bg-white/30 transition z-10"><Edit2 size={18} /></button>
           )}
@@ -70,6 +91,7 @@ const ProfilePage = () => {
           </div>
 
           <div className="border-t border-gray-100 px-6 py-6 space-y-5">
+            {/* Email (Read Only) */}
             <div className="flex items-center gap-4">
               <div className="bg-gray-50 p-3 rounded-full"><Mail size={20} className="text-gray-600" /></div>
               <div className="flex-1">
@@ -78,6 +100,7 @@ const ProfilePage = () => {
               </div>
             </div>
 
+            {/* Full Name */}
             <div className="flex items-center gap-4">
               <div className="bg-gray-50 p-3 rounded-full"><User size={20} className="text-gray-600" /></div>
               <div className="flex-1">
@@ -86,6 +109,7 @@ const ProfilePage = () => {
               </div>
             </div>
 
+            {/* Phone */}
             <div className="flex items-center gap-4">
               <div className="bg-gray-50 p-3 rounded-full"><Phone size={20} className="text-gray-600" /></div>
               <div className="flex-1">
@@ -94,6 +118,7 @@ const ProfilePage = () => {
               </div>
             </div>
 
+            {/* District */}
             <div className="flex items-center gap-4">
               <div className="bg-gray-50 p-3 rounded-full"><MapPin size={20} className="text-gray-600" /></div>
               <div className="flex-1">
@@ -101,18 +126,54 @@ const ProfilePage = () => {
                 {isEditing ? <input type="text" name="district" value={formData.district} onChange={handleChange} placeholder="e.g. Khulna" className="w-full border border-gray-300 rounded-lg px-3 py-1.5 mt-1 focus:outline-none focus:border-green-700" /> : <p className="text-gray-800 font-medium">{user.district || (lang === 'bn' ? 'প্রদান করা হয়নি' : 'Not provided')}</p>}
               </div>
             </div>
+
+            {/* Upazila */}
+            <div className="flex items-center gap-4">
+              <div className="bg-gray-50 p-3 rounded-full"><MapPin size={20} className="text-gray-600" /></div>
+              <div className="flex-1">
+                <p className="text-xs text-gray-400 font-semibold uppercase">{lang === 'bn' ? 'উপজেলা' : 'Upazila'}</p>
+                {isEditing ? <input type="text" name="upazila" value={formData.upazila} onChange={handleChange} placeholder="e.g. Dumuria" className="w-full border border-gray-300 rounded-lg px-3 py-1.5 mt-1 focus:outline-none focus:border-green-700" /> : <p className="text-gray-800 font-medium">{user.upazila || (lang === 'bn' ? 'প্রদান করা হয়নি' : 'Not provided')}</p>}
+              </div>
+            </div>
           </div>
         </div>
 
+        {/* --- GOOGLE AUTHENTICATOR SETUP CARD --- */}
+        {!isEditing && (
+          <div className="bg-white p-5 rounded-3xl border border-green-200 shadow-sm">
+            <h3 className="font-bold text-lg text-green-800 flex items-center gap-2 mb-2">
+              <ShieldCheck size={22} /> {lang === 'bn' ? 'গুগল অথেন্টিকেটর সেটআপ' : 'Google Authenticator Setup'}
+            </h3>
+            <p className="text-xs text-gray-600 mb-4">
+              {lang === 'bn' ? 'পাসওয়ার্ড রিসেটের জন্য আপনার অ্যাকাউন্টকে সুরক্ষিত করুন।' : 'Secure your account for password resets using a 2FA app.'}
+            </p>
+            
+            {!qrCode ? (
+              <button onClick={handleSetupTotp} disabled={totpLoading} className="bg-green-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm hover:bg-green-800 transition disabled:bg-gray-400 w-full">
+                {totpLoading ? (lang === 'bn' ? 'QR তৈরি হচ্ছে...' : 'Generating...') : (lang === 'bn' ? 'QR কোড তৈরি করুন' : 'Generate QR Code')}
+              </button>
+            ) : (
+              <div className="text-center bg-gray-50 p-4 rounded-xl border border-gray-200">
+                <img src={qrCode} alt="QR Code" className="mx-auto w-40 h-40 border-4 border-white rounded-xl shadow-sm mb-3" />
+                <p className="text-xs text-gray-500 mb-2">Scan this with Google Authenticator</p>
+                <div className="bg-white p-2 rounded border border-gray-300">
+                  <p className="text-xs font-mono text-gray-700 break-all select-all">{totpSecret}</p>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* --- ACTION BUTTONS --- */}
         <div className="space-y-3">
           {isEditing ? (
             <div className="flex gap-3">
               <button onClick={() => setIsEditing(false)} className="flex-1 bg-gray-200 text-gray-700 font-bold py-3.5 rounded-xl flex items-center justify-center gap-2 hover:bg-gray-300 transition"><X size={20} /> {lang === 'bn' ? 'বাতিল' : 'Cancel'}</button>
-              <button onClick={handleSave} disabled={loading} className="flex-1 bg-green-700 text-white font-bold py-3.5 rounded-xl flex items-center justify-center gap-2 hover:bg-green-800 transition disabled:bg-gray-400"><Save size={20} /> {loading ? 'Saving...' : 'Save Changes'}</button>
+              <button onClick={handleSave} disabled={loading} className="flex-1 bg-green-700 text-white font-bold py-3.5 rounded-xl flex items-center justify-center gap-2 hover:bg-green-800 transition disabled:bg-gray-400"><Save size={20} /> {loading ? 'Saving...' : (lang === 'bn' ? 'সেভ করুন' : 'Save Changes')}</button>
             </div>
           ) : (
             <>
-              {/* ADMIN PANEL BUTTON (Only visible to Admins) */}
+              {/* Admin Panel Button */}
               {user.role === 'ADMIN' && (
                 <Link to="/admin" className="w-full bg-red-50 text-red-600 font-bold py-3.5 rounded-xl border border-red-100 flex items-center justify-center gap-2 hover:bg-red-100 transition mb-3">
                   <ShieldAlert size={20} /> {lang === 'bn' ? 'অ্যাডমিন প্যানেল' : 'Admin Panel'}
@@ -125,6 +186,7 @@ const ProfilePage = () => {
             </>
           )}
         </div>
+
       </div>
     </div>
   );

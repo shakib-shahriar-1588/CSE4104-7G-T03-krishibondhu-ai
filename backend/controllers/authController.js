@@ -6,7 +6,71 @@ const logActivity = require('../utils/logger');
 const generateToken = (id) => {
   return jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: '7d' }); 
 };
+const { authenticator } = require('otplib');
+const qrcode = require('qrcode');
+const bcrypt = require('bcryptjs');
+const User = require('../models/User'); // Ensure this is at the top
 
+// ... (keep your existing registerUser and loginUser) ...
+
+// 1. Generate TOTP Secret & QR Code
+const generateTotp = async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id);
+    const secret = authenticator.generateSecret();
+    
+    // Save secret to user
+    user.totpSecret = secret;
+    await user.save();
+
+    // Create the otpauth URL (used by Google Authenticator)
+    const otpauth = authenticator.keyuri(user.email, 'KrishiBondhu AI', secret);
+    
+    // Generate QR code image as Data URL
+    const qrCodeUrl = await qrcode.toDataURL(otpauth);
+
+    res.status(200).json({ success: true, qrCodeUrl, secret });
+  } catch (error) {
+    res.status(500).json({ message: 'Failed to generate TOTP' });
+  }
+};
+
+// 2. Verify TOTP Code and Reset Password
+const resetPasswordWithTotp = async (req, res) => {
+  try {
+    const { email, token, newPassword } = req.body;
+    const user = await User.findOne({ email: email.toLowerCase().trim() });
+
+    if (!user || !user.totpSecret) {
+      return res.status(400).json({ message: 'User not found or Authenticator not set up.' });
+    }
+
+    // Verify the 6-digit token
+    const isValid = authenticator.check(token, user.totpSecret);
+
+    if (!isValid) {
+      return res.status(400).json({ message: 'Invalid or expired Authenticator code.' });
+    }
+
+    // Hash new password and save
+    const salt = await bcrypt.genSalt(10);
+    user.password_hash = await bcrypt.hash(newPassword, salt);
+    await user.save();
+
+    res.status(200).json({ success: true, message: 'Password reset successful!' });
+  } catch (error) {
+    res.status(500).json({ message: 'Reset failed' });
+  }
+};
+
+// Update exports:
+module.exports = { 
+  registerUser, 
+  loginUser, 
+  updateUserProfile,
+  generateTotp,    // <-- ADD
+  resetPasswordWithTotp // <-- ADD
+};
 const registerUser = async (req, res) => {
   try {
     const email = req.body.email.toLowerCase().trim();
