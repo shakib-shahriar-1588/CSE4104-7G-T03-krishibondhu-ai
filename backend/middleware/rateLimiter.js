@@ -1,24 +1,28 @@
 const rateLimit = require('express-rate-limit');
 
-// 1. Login Limiter (5 attempts per 15 mins)
+// 1. Login Limiter (Increased for testing/demo)
 const loginLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 5,
-  message: { message: 'Too many login attempts, please try again after 15 minutes.' }
+  windowMs: 5 * 60 * 1000, // 5 minutes
+  max: 100, // Allow up to 100 attempts (prevents demo lockouts)
+  message: { message: 'Too many login attempts, please try again in 5 minutes.' },
+  standardHeaders: true, 
+  legacyHeaders: false, 
 });
 
-// 2. Forgot Password Limiter (3 per hour)
+// 2. Forgot Password Limiter
 const forgotPasswordLimiter = rateLimit({
-  windowMs: 60 * 60 * 1000,
-  max: 3,
-  message: { message: 'Too many password reset requests, please try again later.' }
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 20, 
+  message: { message: 'Too many password reset requests, please try again later.' },
+  standardHeaders: true, 
+  legacyHeaders: false, 
 });
 
-// 3. AI & Scan Limiter (20 per hour for guests, we can adjust later for logged-in)
+// 3. AI & Scan Limiter
 const aiLimiter = rateLimit({
-  windowMs: 60 * 60 * 1000,
-  max: 30,
-  message: { message: 'AI usage limit reached. Please try again in an hour.' }
+  windowMs: 60 * 60 * 1000, // 1 hour
+  max: 50,
+  message: { message: 'AI usage limit reached. Please try again in an hour.' },
 });
 
 module.exports = { loginLimiter, forgotPasswordLimiter, aiLimiter };
