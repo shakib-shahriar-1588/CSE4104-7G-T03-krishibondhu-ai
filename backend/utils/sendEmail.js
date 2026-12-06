@@ -5,8 +5,8 @@ const sendEmail = async (options) => {
     const response = await axios.post(
       'https://api.brevo.com/v3/smtp/email',
       {
-        // ⚠️ CHANGE THIS to the exact email you verified in Brevo
-        sender: { name: 'KrishiBondhu AI', email: 'shskib098@@gmail.com' }, 
+        // It MUST look like this, with YOUR real gmail:
+sender: { name: 'KrishiBondhu AI', email: 'shakib098@gmail.com' }, 
         to: [{ email: options.email }],
         subject: options.subject,
         textContent: options.message,
