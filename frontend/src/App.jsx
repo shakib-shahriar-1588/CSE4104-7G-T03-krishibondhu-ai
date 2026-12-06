@@ -8,18 +8,18 @@ import ProtectedRoute from './components/ProtectedRoute';
 import HomePage from './pages/HomePage';
 import DiseasePage from './pages/DiseasePage';
 import ChatPage from './pages/ChatPage';
-import WeatherPage from './pages/WeatherPage'; // <-- WEATHER IMPORTED
+import WeatherPage from './pages/WeatherPage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import MyCropsPage from './pages/MyCropsPage';
 import FarmingGuidePage from './pages/FarmingGuidePage';
 import ProfilePage from './pages/ProfilePage';
 import AdminPage from './pages/AdminPage';
-import SavedAdvicePage from './pages/SavedAdvicePage'; // <-- SAVED ADVICE IMPORTED
+import SavedAdvicePage from './pages/SavedAdvicePage';
 import FertilizerPage from './pages/FertilizerPage';
 import CropRecPage from './pages/CropRecPage';
 import RemindersPage from './pages/RemindersPage';
-
+import ForgotPasswordPage from './pages/ForgotPasswordPage'; // <-- Ensure this is imported
 
 const BottomNav = () => {
   const location = useLocation();
@@ -110,12 +110,12 @@ function App() {
           <Route path="/" element={<HomePage />} />
           <Route path="/disease" element={<DiseasePage />} />
           <Route path="/chat" element={<ChatPage />} />
-          
-          {/* CORRECT ROUTE FOR WEATHER */}
           <Route path="/weather" element={<WeatherPage />} />
-          
           <Route path="/guide" element={<FarmingGuidePage />} />
           <Route path="/login" element={<LoginPage />} />
+          
+          {/* FORGOT PASSWORD ROUTE */}
+          <Route path="/forgotpassword" element={<ForgotPasswordPage />} /> 
           
           <Route path="/register" element={<RegisterPage />} />
           
@@ -125,8 +125,6 @@ function App() {
           <Route path="/fertilizer" element={<ProtectedRoute><FertilizerPage /></ProtectedRoute>} />
           <Route path="/recommendation" element={<ProtectedRoute><CropRecPage /></ProtectedRoute>} />
           <Route path="/reminders" element={<ProtectedRoute><RemindersPage /></ProtectedRoute>} />
-          
-          {/* CORRECT ROUTE FOR SAVED ADVICE */}
           <Route path="/saved" element={<ProtectedRoute><SavedAdvicePage /></ProtectedRoute>} />
         </Routes>
       </main>

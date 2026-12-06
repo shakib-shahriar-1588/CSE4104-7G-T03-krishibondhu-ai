@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Leaf, ArrowLeft, Mail, Key, Lock } from 'lucide-react';
-import api from '../api/axios'; 
+import api from '../api/axios';
 
 const ForgotPasswordPage = () => {
   const [step, setStep] = useState(1); 
@@ -13,7 +13,7 @@ const ForgotPasswordPage = () => {
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
-  // Step 1: Move to Step 2
+  // Step 1: Save Email & Move to Step 2
   const handleEmailSubmit = (e) => {
     e.preventDefault();
     if (!email) return setError('Please enter your email.');
@@ -21,7 +21,7 @@ const ForgotPasswordPage = () => {
     setStep(2);
   };
 
-  // Step 2: Submit TOTP and New Password
+  // Step 2: Submit TOTP Code and New Password
   const handleResetPassword = async (e) => {
     e.preventDefault();
     setError(''); setMessage(''); setLoading(true);
