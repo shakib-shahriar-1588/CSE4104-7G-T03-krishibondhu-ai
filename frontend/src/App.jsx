@@ -19,7 +19,7 @@ import SavedAdvicePage from './pages/SavedAdvicePage'; // <-- SAVED ADVICE IMPOR
 import FertilizerPage from './pages/FertilizerPage';
 import CropRecPage from './pages/CropRecPage';
 import RemindersPage from './pages/RemindersPage';
-import ForgotPasswordPage from './pages/ForgotPasswordPage';
+
 
 const BottomNav = () => {
   const location = useLocation();
@@ -116,7 +116,7 @@ function App() {
           
           <Route path="/guide" element={<FarmingGuidePage />} />
           <Route path="/login" element={<LoginPage />} />
-          <Route path="/forgotpassword" element={<ForgotPasswordPage />} />
+          
           <Route path="/register" element={<RegisterPage />} />
           
           <Route path="/crops" element={<ProtectedRoute><MyCropsPage /></ProtectedRoute>} />

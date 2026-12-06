@@ -10,13 +10,7 @@ const userSchema = new mongoose.Schema({
   district: { type: String },
   upazila: { type: String },
   account_status: { type: String, enum: ['ACTIVE', 'SUSPENDED'], default: 'ACTIVE' },
-  last_login: { type: Date },
-  
-  // Password Reset Fields
-  resetPasswordToken: String,
-  resetPasswordExpire: Date, 
-  resetOtp: String,
-  resetOtpExpire: Date,
+  last_login: { type: Date }
 }, { 
   timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' } 
 });

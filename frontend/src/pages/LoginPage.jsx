@@ -46,12 +46,7 @@ const LoginPage = () => {
             <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required className="w-full border border-gray-300 rounded-xl px-4 py-3 focus:outline-none focus:border-green-700" placeholder="••••••••" />
           </div>
           
-          {/* FORGOT PASSWORD LINK */}
-          <div className="flex justify-end">
-            <Link to="/forgotpassword" className="text-sm text-green-700 font-semibold hover:underline">
-              পাসওয়ার্ড ভুলে গেছেন? (Forgot Password?)
-            </Link>
-          </div>
+          {/* FORGOT PASSWORD LINK REMOVED */}
 
           <button type="submit" disabled={loading} className="w-full bg-green-700 text-white font-bold py-3 rounded-xl hover:bg-green-800 transition disabled:bg-gray-400">
             {loading ? 'অপেক্ষা করুন...' : 'লগইন করুন'}

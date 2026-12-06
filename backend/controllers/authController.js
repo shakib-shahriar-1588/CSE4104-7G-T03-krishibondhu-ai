@@ -1,15 +1,12 @@
 const User = require('../models/User');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const crypto = require('crypto');
-const sendEmail = require('../utils/sendEmail');
 const logActivity = require('../utils/logger');
 
 const generateToken = (id) => {
   return jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: '7d' }); 
 };
 
-// Register User
 const registerUser = async (req, res) => {
   try {
     const email = req.body.email.toLowerCase().trim();
@@ -33,7 +30,6 @@ const registerUser = async (req, res) => {
   }
 };
 
-// Login User
 const loginUser = async (req, res) => {
   try {
     const email = req.body.email.toLowerCase().trim();
@@ -63,68 +59,6 @@ const loginUser = async (req, res) => {
   }
 };
 
-// 1. Request OTP for Password Reset
-const requestOtp = async (req, res) => {
-  try {
-    const user = await User.findOne({ email: req.body.email.toLowerCase().trim() });
-    
-    // Security: Don't reveal if user exists or not
-    if (!user) {
-      return res.status(200).json({ success: true, message: 'If that email exists, an OTP was sent.' });
-    }
-
-    // Generate 6-digit OTP
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
-    const hashedOtp = crypto.createHash('sha256').update(otp).digest('hex');
-
-    user.resetOtp = hashedOtp;
-    user.resetOtpExpire = Date.now() + 10 * 60 * 1000; // 10 minutes
-    await user.save();
-
-    const message = `Your KrishiBondhu AI password reset code is: ${otp}\n\nThis code will expire in 10 minutes.`;
-
-    try {
-      await sendEmail({ email: user.email, subject: 'Password Reset OTP', message });
-      res.status(200).json({ success: true, message: 'OTP sent to email.' });
-    } catch (error) {
-      user.resetOtp = undefined;
-      user.resetOtpExpire = undefined;
-      await user.save();
-      return res.status(500).json({ message: 'Email could not be sent' });
-    }
-  } catch (error) {
-    res.status(500).json({ message: 'Process failed' });
-  }
-};
-
-// 2. Verify OTP and Reset Password
-const verifyOtpAndReset = async (req, res) => {
-  try {
-    const { email, otp, newPassword } = req.body;
-    const hashedOtp = crypto.createHash('sha256').update(otp).digest('hex');
-
-    const user = await User.findOne({
-      email: email.toLowerCase().trim(),
-      resetOtp: hashedOtp,
-      resetOtpExpire: { $gt: Date.now() }
-    });
-
-    if (!user) return res.status(400).json({ message: 'Invalid or expired OTP' });
-
-    const salt = await bcrypt.genSalt(10);
-    user.password_hash = await bcrypt.hash(newPassword, salt);
-    
-    user.resetOtp = undefined;
-    user.resetOtpExpire = undefined;
-    await user.save();
-
-    res.status(200).json({ success: true, message: 'Password reset successful' });
-  } catch (error) {
-    res.status(500).json({ message: 'Reset failed' });
-  }
-};
-
-// Update Profile
 const updateUserProfile = async (req, res) => {
   try {
     const user = await User.findById(req.user._id);
@@ -146,6 +80,4 @@ const updateUserProfile = async (req, res) => {
   }
 };
 
-module.exports = { 
-  registerUser, loginUser, requestOtp, verifyOtpAndReset, updateUserProfile 
-};
+module.exports = { registerUser, loginUser, updateUserProfile };
