@@ -2,7 +2,7 @@ const User = require('../models/User');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const logActivity = require('../utils/logger');
-const { authenticator } = require('otplib');
+const { generateSecret, generateURI, verify } = require('otplib'); // <-- NEW IMPORT
 const qrcode = require('qrcode');
 
 const generateToken = (id) => {
@@ -96,24 +96,26 @@ const generateTotp = async (req, res) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
-    // Generate a secure secret
-    const secret = authenticator.generateSecret();
+    // Use the new API function
+    const secret = generateSecret();
     
-    // Save to database
     user.totpSecret = secret;
     await user.save();
     console.log("TOTP Secret successfully saved to DB");
 
-    // Create the otpauth URL
-    const otpauth = authenticator.keyuri(user.email, 'KrishiBondhu AI', secret);
+    // Use the new API function to create the otpauth URL
+    const otpauth = generateURI({
+      issuer: 'KrishiBondhu AI',
+      label: user.email,
+      secret: secret,
+    });
 
-    // Generate QR code Data URL
     const qrCodeUrl = await qrcode.toDataURL(otpauth);
     console.log("QR Code generated successfully");
 
     res.status(200).json({ success: true, qrCodeUrl, secret });
   } catch (error) {
-    console.error("TOTP Generation Error Details:", error); // <-- Check Render logs for this
+    console.error("TOTP Generation Error Details:", error); 
     res.status(500).json({ message: 'Failed to generate TOTP', error: error.message });
   }
 };
@@ -131,15 +133,17 @@ const resetPasswordWithTotp = async (req, res) => {
       return res.status(400).json({ message: 'User not found or Authenticator not set up.' });
     }
 
-    // Verify the 6-digit token from the app
-    const isValid = authenticator.check(token, user.totpSecret);
+    // Use the new API async function to verify the token
+    const isValid = await verify({ 
+      secret: user.totpSecret, 
+      token: token 
+    });
 
     if (!isValid) {
       console.error("Reset Error: Invalid TOTP Code");
       return res.status(400).json({ message: 'Invalid or expired Authenticator code.' });
     }
 
-    // Hash new password
     const salt = await bcrypt.genSalt(10);
     user.password_hash = await bcrypt.hash(newPassword, salt);
     await user.save();
