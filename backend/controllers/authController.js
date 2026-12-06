@@ -9,7 +9,7 @@ const generateToken = (id) => {
   return jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: '7d' }); 
 };
 
-// Register User
+// 1. Register User
 const registerUser = async (req, res) => {
   try {
     const email = req.body.email.toLowerCase().trim();
@@ -33,7 +33,7 @@ const registerUser = async (req, res) => {
   }
 };
 
-// Login User
+// 2. Login User
 const loginUser = async (req, res) => {
   try {
     const email = req.body.email.toLowerCase().trim();
@@ -63,7 +63,7 @@ const loginUser = async (req, res) => {
   }
 };
 
-// Update Profile
+// 3. Update Profile
 const updateUserProfile = async (req, res) => {
   try {
     const user = await User.findById(req.user._id);
@@ -85,46 +85,69 @@ const updateUserProfile = async (req, res) => {
   }
 };
 
-// 1. Generate TOTP Secret & QR Code
+// 4. Generate TOTP Secret & QR Code (For Profile Setup)
 const generateTotp = async (req, res) => {
   try {
+    console.log("TOTP Generation Request for User ID:", req.user._id);
+
     const user = await User.findById(req.user._id);
+    if (!user) {
+      console.error("TOTP Error: User not found");
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    // Generate a secure secret
     const secret = authenticator.generateSecret();
     
+    // Save to database
     user.totpSecret = secret;
     await user.save();
+    console.log("TOTP Secret successfully saved to DB");
 
+    // Create the otpauth URL
     const otpauth = authenticator.keyuri(user.email, 'KrishiBondhu AI', secret);
+
+    // Generate QR code Data URL
     const qrCodeUrl = await qrcode.toDataURL(otpauth);
+    console.log("QR Code generated successfully");
 
     res.status(200).json({ success: true, qrCodeUrl, secret });
   } catch (error) {
-    res.status(500).json({ message: 'Failed to generate TOTP' });
+    console.error("TOTP Generation Error Details:", error); // <-- Check Render logs for this
+    res.status(500).json({ message: 'Failed to generate TOTP', error: error.message });
   }
 };
 
-// 2. Verify TOTP Code and Reset Password
+// 5. Verify TOTP Code and Reset Password
 const resetPasswordWithTotp = async (req, res) => {
   try {
     const { email, token, newPassword } = req.body;
+    console.log("Password Reset Request for:", email);
+
     const user = await User.findOne({ email: email.toLowerCase().trim() });
 
     if (!user || !user.totpSecret) {
+      console.error("Reset Error: User not found or TOTP not set up");
       return res.status(400).json({ message: 'User not found or Authenticator not set up.' });
     }
 
+    // Verify the 6-digit token from the app
     const isValid = authenticator.check(token, user.totpSecret);
 
     if (!isValid) {
+      console.error("Reset Error: Invalid TOTP Code");
       return res.status(400).json({ message: 'Invalid or expired Authenticator code.' });
     }
 
+    // Hash new password
     const salt = await bcrypt.genSalt(10);
     user.password_hash = await bcrypt.hash(newPassword, salt);
     await user.save();
-
+    
+    console.log("Password reset successful for:", email);
     res.status(200).json({ success: true, message: 'Password reset successful!' });
   } catch (error) {
+    console.error("Password Reset Error Details:", error);
     res.status(500).json({ message: 'Reset failed' });
   }
 };
