@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { ArrowLeft, Cloud, MapPin, AlertTriangle, RefreshCw, Sparkles, Search } from 'lucide-react';
+import { ArrowLeft, Cloud, MapPin, AlertTriangle, RefreshCw, Sparkles, Search, LocateFixed } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import api from '../api/axios';
 import { useLanguage } from '../context/LanguageContext';
@@ -11,6 +11,7 @@ const WeatherPage = () => {
   const [loading, setLoading] = useState(true);
   const [city, setCity] = useState('Khulna'); 
   const [unit, setUnit] = useState('C');
+  
   const [aiWarning, setAiWarning] = useState('');
   const [loadingWarning, setLoadingWarning] = useState(false);
   
@@ -18,15 +19,19 @@ const WeatherPage = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [suggestions, setSuggestions] = useState([]);
 
+  const [locating, setLocating] = useState(false); // New state for location loading
+
   useEffect(() => {
-    fetchWeather(city);
-  }, [city]);
+    // Default fetch on load
+    fetchWeather({ city: 'Khulna' });
+  }, []);
 
   useEffect(() => {
     if (weather) generateAIWarning(weather);
   }, [weather, lang]);
 
-  const fetchWeather = async (cityName) => {
+  // Fetch weather by City Name
+  const fetchWeatherByCity = async (cityName) => {
     setLoading(true);
     try {
       const response = await api.get(`/weather?city=${encodeURIComponent(cityName)}`);
@@ -37,6 +42,41 @@ const WeatherPage = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  // Fetch weather by Live Location (Lat/Lon)
+  const fetchWeatherByLocation = () => {
+    if (!navigator.geolocation) {
+      alert(lang === 'bn' ? 'আপনার ব্রাউজার লোকেশন সাপোর্ট করে না।' : 'Geolocation is not supported by your browser.');
+      return;
+    }
+
+    setLocating(true);
+    setLoading(true);
+
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        const { latitude, longitude } = position.coords;
+        try {
+          const response = await api.get(`/weather?lat=${latitude}&lon=${longitude}`);
+          setWeather(response.data.weather);
+          setCity(response.data.weather.city); // Update city state to the detected city
+          setShowSearch(false);
+        } catch (error) {
+          alert(lang === 'bn' ? 'আপনার লোকেশনের আবহাওয়া পাওয়া যায়নি।' : 'Could not find weather for your location.');
+        } finally {
+          setLoading(false);
+          setLocating(false);
+        }
+      },
+      (error) => {
+        // This runs if the user denies permission or it times out
+        alert(lang === 'bn' ? 'লোকেশন অ্যাক্সেস করা সম্ভব হয়নি। অনুগ্রহ করে পারমিশন দিন।' : 'Unable to retrieve your location. Please allow location access.');
+        setLoading(false);
+        setLocating(false);
+      },
+      { timeout: 10000 } // 10 seconds timeout
+    );
   };
 
   const generateAIWarning = async (weatherData) => {
@@ -67,7 +107,7 @@ const WeatherPage = () => {
   };
 
   const handleSelectCity = (selectedCity) => {
-    setCity(selectedCity);
+    fetchWeatherByCity(selectedCity);
     setSearchQuery('');
     setSuggestions([]);
   };
@@ -84,7 +124,10 @@ const WeatherPage = () => {
       </div>
 
       {loading ? (
-        <div className="flex justify-center items-center h-64"><div className="w-12 h-12 border-4 border-green-200 border-t-green-700 rounded-full animate-spin"></div></div>
+        <div className="flex flex-col justify-center items-center h-64">
+          <div className="w-12 h-12 border-4 border-green-200 border-t-green-700 rounded-full animate-spin mb-4"></div>
+          {locating && <p className="text-green-700 font-semibold animate-pulse">Locating...</p>}
+        </div>
       ) : weather ? (
         <div className="animate-fade-in pb-10">
           <div className="bg-[#1b5e20] text-white p-6 rounded-3xl mb-4 shadow-md relative overflow-hidden">
@@ -94,7 +137,7 @@ const WeatherPage = () => {
               <div className="flex items-start"><h2 className="text-6xl font-bold">{displayTemp(weather.temperature).slice(0, -2)}</h2><span className="text-3xl mt-1">{displayTemp(weather.temperature).slice(-2)}</span></div>
             </div>
             <div className="flex flex-wrap gap-4 text-sm text-gray-200">
-              <p className="flex items-center gap-1"><MapPin size={16} /> {weather.city}</p>
+              <p className="flex items-center gap-1 font-bold"><MapPin size={16} /> {weather.city}</p>
               <p>{lang === 'bn' ? 'আর্দ্রতা' : 'Humidity'}: {weather.humidity}%</p>
               <p>{lang === 'bn' ? 'অবস্থা' : 'Condition'}: {weather.condition}</p>
             </div>
@@ -118,10 +161,18 @@ const WeatherPage = () => {
             ))}
           </div>
 
-          <div className="mt-6 relative">
+          {/* LOCATION & SEARCH CONTROLS */}
+          <div className="mt-6 space-y-3">
+            <button 
+              onClick={fetchWeatherByLocation} 
+              className="w-full bg-[#e8f5e9] border border-green-300 text-green-800 py-3 rounded-xl font-bold shadow-sm hover:bg-green-200 transition flex items-center justify-center gap-2"
+            >
+              <LocateFixed size={18} /> {lang === 'bn' ? 'আমার লোকেশন ব্যবহার করুন' : 'Use My Live Location'}
+            </button>
+
             {!showSearch ? (
               <button onClick={() => setShowSearch(true)} className="w-full bg-white border border-gray-300 text-gray-800 py-3 rounded-xl font-semibold shadow-sm hover:bg-gray-50 transition flex items-center justify-center gap-2">
-                <RefreshCw size={18} /> {lang === 'bn' ? 'এলাকা বদলান' : 'Change Location'}
+                <Search size={18} /> {lang === 'bn' ? 'শহর/জেলা খুঁজুন' : 'Search City/District'}
               </button>
             ) : (
               <div className="bg-white p-4 rounded-xl border border-gray-300 shadow-md">
@@ -144,7 +195,7 @@ const WeatherPage = () => {
                     ))}
                   </div>
                 )}
-                <button onClick={() => setShowSearch(false)} className="text-xs text-red-500 mt-2 font-semibold underline">Cancel</button>
+                <button onClick={() => setShowSearch(false)} className="text-xs text-red-500 mt-2 font-semibold underline w-full text-right">Cancel</button>
               </div>
             )}
           </div>

@@ -1,16 +1,22 @@
 const getWeather = async (req, res) => {
   try {
-    // Get city from the URL query (e.g., /api/weather?city=Khulna)
-    const city = req.query.city;
+    // Get city, lat, and lon from the URL query
+    const { city, lat, lon } = req.query;
+    let url;
 
-    if (!city) {
-      return res.status(400).json({ message: "Please provide a city name" });
+    // If lat and lon are provided, use the coordinate endpoint
+    if (lat && lon) {
+      url = `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${process.env.WEATHER_API_KEY}&units=metric`;
+    } 
+    // Otherwise, fall back to the city endpoint
+    else if (city) {
+      url = `https://api.openweathermap.org/data/2.5/weather?q=${city},BD&appid=${process.env.WEATHER_API_KEY}&units=metric`;
+    } 
+    else {
+      return res.status(400).json({ message: "Please provide a city or coordinates" });
     }
 
-    // Call the OpenWeatherMap API
-    const response = await fetch(
-      `https://api.openweathermap.org/data/2.5/weather?q=${city},BD&appid=${process.env.WEATHER_API_KEY}&units=metric`
-    );
+    const response = await fetch(url);
 
     if (!response.ok) {
       const errorData = await response.json();
@@ -22,9 +28,8 @@ const getWeather = async (req, res) => {
 
     const data = await response.json();
 
-    // Extract only the useful data for the frontend
     const weatherData = {
-      city: data.name,
+      city: data.name, // OpenWeatherMap automatically returns the city name based on coordinates
       temperature: data.main.temp,
       feels_like: data.main.feels_like,
       humidity: data.main.humidity,
@@ -32,10 +37,7 @@ const getWeather = async (req, res) => {
       icon: data.weather[0].icon
     };
 
-    res.status(200).json({
-      success: true,
-      weather: weatherData
-    });
+    res.status(200).json({ success: true, weather: weatherData });
 
   } catch (error) {
     console.error("Weather Error:", error);
