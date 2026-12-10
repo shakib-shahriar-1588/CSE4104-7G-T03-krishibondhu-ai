@@ -15,6 +15,7 @@ const chatRoutes = require('./routes/chatRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const feedbackRoutes = require('./routes/feedbackRoutes');
 const savedRoutes = require('./routes/savedRoutes'); // <-- ADDED
+const reminderRoutes = require('./routes/reminderRoutes');
 
 // Load env variables and connect DB
 dotenv.config();
@@ -37,6 +38,7 @@ app.use('/api/chat', chatRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/feedback', feedbackRoutes);
 app.use('/api/saved', savedRoutes); // <-- ADDED
+app.use('/api/reminders', reminderRoutes);
 
 // Test Route
 app.get('/', (req, res) => {
