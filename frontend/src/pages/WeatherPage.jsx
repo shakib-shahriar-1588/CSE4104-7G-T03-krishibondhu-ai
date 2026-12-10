@@ -21,15 +21,31 @@ const WeatherPage = () => {
 
   const [locating, setLocating] = useState(false);
 
-  // FIXED: Calling the correct function name on load
+  // 1. ON LOAD: Check localStorage for a saved location
   useEffect(() => {
-    fetchWeatherByCity('Khulna');
+    const savedLocation = localStorage.getItem('weatherLocation');
+    
+    if (savedLocation) {
+      const loc = JSON.parse(savedLocation);
+      if (loc.type === 'coords') {
+        // It was a live location
+        setLocating(true); // Show "Locating..." briefly
+        fetchWeatherByCoords(loc.lat, loc.lon);
+      } else {
+        // It was a searched city
+        fetchWeatherByCity(loc.value);
+      }
+    } else {
+      // Default to Khulna if nothing is saved
+      fetchWeatherByCity('Khulna');
+    }
   }, []);
 
   useEffect(() => {
     if (weather) generateAIWarning(weather);
   }, [weather, lang]);
 
+  // FETCH BY CITY NAME
   const fetchWeatherByCity = async (cityName) => {
     setLoading(true);
     try {
@@ -37,14 +53,42 @@ const WeatherPage = () => {
       setWeather(response.data.weather);
       setCity(response.data.weather.city);
       setShowSearch(false);
+      
+      // SAVE TO LOCALSTORAGE
+      localStorage.setItem('weatherLocation', JSON.stringify({ type: 'city', value: cityName }));
+      
     } catch (error) {
       alert(lang === 'bn' ? 'এই এলাকার আবহাওয়া পাওয়া যায়নি।' : 'Could not find weather for this location.');
+      // If the saved city fails, clear localStorage and fallback to Khulna
+      localStorage.removeItem('weatherLocation');
+      fetchWeatherByCity('Khulna');
     } finally {
       setLoading(false);
     }
   };
 
-  const fetchWeatherByLocation = () => {
+  // FETCH BY COORDINATES (LAT/LON)
+  const fetchWeatherByCoords = async (lat, lon) => {
+    setLoading(true);
+    try {
+      const response = await api.get(`/weather?lat=${lat}&lon=${lon}`);
+      setWeather(response.data.weather);
+      setCity(response.data.weather.city);
+      setShowSearch(false);
+      
+      // SAVE TO LOCALSTORAGE
+      localStorage.setItem('weatherLocation', JSON.stringify({ type: 'coords', lat, lon }));
+      
+    } catch (error) {
+      alert(lang === 'bn' ? 'আপনার লোকেশনের আবহাওয়া পাওয়া যায়নি।' : 'Could not find weather for your location.');
+    } finally {
+      setLoading(false);
+      setLocating(false);
+    }
+  };
+
+  // GET LIVE GPS LOCATION
+  const fetchLiveLocation = () => {
     if (!navigator.geolocation) {
       alert(lang === 'bn' ? 'আপনার ব্রাউজার লোকেশন সাপোর্ট করে না।' : 'Geolocation is not supported by your browser.');
       return;
@@ -54,19 +98,9 @@ const WeatherPage = () => {
     setLoading(true);
 
     navigator.geolocation.getCurrentPosition(
-      async (position) => {
+      (position) => {
         const { latitude, longitude } = position.coords;
-        try {
-          const response = await api.get(`/weather?lat=${latitude}&lon=${longitude}`);
-          setWeather(response.data.weather);
-          setCity(response.data.weather.city);
-          setShowSearch(false);
-        } catch (error) {
-          alert(lang === 'bn' ? 'আপনার লোকেশনের আবহাওয়া পাওয়া যায়নি।' : 'Could not find weather for your location.');
-        } finally {
-          setLoading(false);
-          setLocating(false);
-        }
+        fetchWeatherByCoords(latitude, longitude);
       },
       (error) => {
         alert(lang === 'bn' ? 'লোকেশন অ্যাক্সেস করা সম্ভব হয়নি। অনুগ্রহ করে পারমিশন দিন।' : 'Unable to retrieve your location. Please allow location access.');
@@ -161,7 +195,7 @@ const WeatherPage = () => {
 
           <div className="mt-6 space-y-3">
             <button 
-              onClick={fetchWeatherByLocation} 
+              onClick={fetchLiveLocation} 
               className="w-full bg-[#e8f5e9] border border-green-300 text-green-800 py-3 rounded-xl font-bold shadow-sm hover:bg-green-200 transition flex items-center justify-center gap-2"
             >
               <LocateFixed size={18} /> {lang === 'bn' ? 'আমার লোকেশন ব্যবহার করুন' : 'Use My Live Location'}
