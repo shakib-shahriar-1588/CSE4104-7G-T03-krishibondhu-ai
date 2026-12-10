@@ -19,23 +19,23 @@ const WeatherPage = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [suggestions, setSuggestions] = useState([]);
 
-  const [locating, setLocating] = useState(false); // New state for location loading
+  const [locating, setLocating] = useState(false);
 
+  // FIXED: Calling the correct function name on load
   useEffect(() => {
-    // Default fetch on load
-    fetchWeather({ city: 'Khulna' });
+    fetchWeatherByCity('Khulna');
   }, []);
 
   useEffect(() => {
     if (weather) generateAIWarning(weather);
   }, [weather, lang]);
 
-  // Fetch weather by City Name
   const fetchWeatherByCity = async (cityName) => {
     setLoading(true);
     try {
       const response = await api.get(`/weather?city=${encodeURIComponent(cityName)}`);
       setWeather(response.data.weather);
+      setCity(response.data.weather.city);
       setShowSearch(false);
     } catch (error) {
       alert(lang === 'bn' ? 'এই এলাকার আবহাওয়া পাওয়া যায়নি।' : 'Could not find weather for this location.');
@@ -44,7 +44,6 @@ const WeatherPage = () => {
     }
   };
 
-  // Fetch weather by Live Location (Lat/Lon)
   const fetchWeatherByLocation = () => {
     if (!navigator.geolocation) {
       alert(lang === 'bn' ? 'আপনার ব্রাউজার লোকেশন সাপোর্ট করে না।' : 'Geolocation is not supported by your browser.');
@@ -60,7 +59,7 @@ const WeatherPage = () => {
         try {
           const response = await api.get(`/weather?lat=${latitude}&lon=${longitude}`);
           setWeather(response.data.weather);
-          setCity(response.data.weather.city); // Update city state to the detected city
+          setCity(response.data.weather.city);
           setShowSearch(false);
         } catch (error) {
           alert(lang === 'bn' ? 'আপনার লোকেশনের আবহাওয়া পাওয়া যায়নি।' : 'Could not find weather for your location.');
@@ -70,12 +69,11 @@ const WeatherPage = () => {
         }
       },
       (error) => {
-        // This runs if the user denies permission or it times out
         alert(lang === 'bn' ? 'লোকেশন অ্যাক্সেস করা সম্ভব হয়নি। অনুগ্রহ করে পারমিশন দিন।' : 'Unable to retrieve your location. Please allow location access.');
         setLoading(false);
         setLocating(false);
       },
-      { timeout: 10000 } // 10 seconds timeout
+      { timeout: 10000 }
     );
   };
 
@@ -126,7 +124,7 @@ const WeatherPage = () => {
       {loading ? (
         <div className="flex flex-col justify-center items-center h-64">
           <div className="w-12 h-12 border-4 border-green-200 border-t-green-700 rounded-full animate-spin mb-4"></div>
-          {locating && <p className="text-green-700 font-semibold animate-pulse">Locating...</p>}
+          {locating && <p className="text-green-700 font-semibold animate-pulse">Locating your area...</p>}
         </div>
       ) : weather ? (
         <div className="animate-fade-in pb-10">
@@ -161,7 +159,6 @@ const WeatherPage = () => {
             ))}
           </div>
 
-          {/* LOCATION & SEARCH CONTROLS */}
           <div className="mt-6 space-y-3">
             <button 
               onClick={fetchWeatherByLocation} 
