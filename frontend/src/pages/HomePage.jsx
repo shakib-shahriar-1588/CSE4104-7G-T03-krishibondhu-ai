@@ -3,15 +3,33 @@ import { Camera, MessageSquare, Cloud, Leaf, BookOpen, Phone, FlaskConical, Spro
 import { Link } from 'react-router-dom';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
+import api from '../api/axios';
 
 const HomePage = () => {
   const { user } = useAuth();
   const { lang, toggleLang } = useLanguage();
+  const [weatherTemp, setWeatherTemp] = useState('');
+
+  useEffect(() => {
+    const fetchHomeWeather = async () => {
+      try {
+        const savedLoc = localStorage.getItem('weatherLocation');
+        let url = `/weather?city=Khulna&lang=${lang}`;
+        if (savedLoc) {
+          const loc = JSON.parse(savedLoc);
+          if (loc.type === 'coords') url = `/weather?lat=${loc.lat}&lon=${loc.lon}&lang=${lang}`;
+          else url = `/weather?city=${loc.value}&lang=${lang}`;
+        }
+        const res = await api.get(url);
+        setWeatherTemp(`${Math.round(res.data.weather.temperature)}°C`);
+      } catch (e) { setWeatherTemp('--°C'); }
+    };
+    fetchHomeWeather();
+  }, [lang]);
 
   const handleHelp = () => {
-    const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-    if (isMobile) window.location.href = 'tel:16123';
-    else alert(lang === 'bn' ? 'মোবাইল থেকে ১৬১২৩ নম্বরে কল করুন।' : 'Please call 16123 from your mobile phone.');
+    if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) window.location.href = 'tel:16123';
+    else alert(lang === 'bn' ? 'মোবাইল থেকে ১৬১২৩ নম্বরে কল করুন।' : 'Please call 16123 from your mobile.');
   };
 
   return (
@@ -34,16 +52,18 @@ const HomePage = () => {
       </Link>
 
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-4 mb-6 md:mb-8">
-        
         <Link to="/chat" className="bg-white p-3 md:p-4 rounded-2xl shadow-sm border border-gray-100 flex flex-col justify-between min-h-[110px] md:min-h-[130px] hover:shadow-md transition">
           <MessageSquare size={24} className="text-green-700 mb-2 md:w-7 md:h-7" />
           <div><h3 className="text-[15px] md:text-lg font-bold text-gray-800 leading-tight">{lang === 'bn' ? 'AI-কে জিজ্ঞাসা' : 'Ask AI'}</h3></div>
         </Link>
         
-        <Link to="/weather" className="bg-white p-3 md:p-4 ...">
-  <Cloud size={24} className="text-green-700 mb-2 md:w-7 md:h-7" />
-  <div><h3 className="text-[15px] md:text-lg font-bold text-gray-800 leading-tight">{lang === 'bn' ? 'আবহাওয়া' : 'Weather'}</h3></div>
-</Link>
+        <Link to="/weather" className="bg-white p-3 md:p-4 rounded-2xl shadow-sm border border-gray-100 flex flex-col justify-between min-h-[110px] md:min-h-[130px] hover:shadow-md transition">
+          <Cloud size={24} className="text-green-700 mb-2 md:w-7 md:h-7" />
+          <div>
+            <h3 className="text-[15px] md:text-lg font-bold text-gray-800 leading-tight">{lang === 'bn' ? 'আবহাওয়া' : 'Weather'}</h3>
+            <p className="text-xs text-blue-600 font-semibold">{weatherTemp}</p>
+          </div>
+        </Link>
 
         <Link to="/crops" className="bg-white p-3 md:p-4 rounded-2xl shadow-sm border border-gray-100 flex flex-col justify-between min-h-[110px] md:min-h-[130px] hover:shadow-md transition">
           <Leaf size={24} className="text-green-700 mb-2 md:w-7 md:h-7" />
@@ -82,5 +102,4 @@ const HomePage = () => {
     </div>
   );
 };
-
 export default HomePage;

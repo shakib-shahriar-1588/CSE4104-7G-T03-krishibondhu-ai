@@ -15,19 +15,11 @@ const DiseasePage = () => {
   const cameraInputRef = useRef(null);
   const galleryInputRef = useRef(null);
 
-  useEffect(() => {
-    return () => {
-      if (imagePreview) URL.revokeObjectURL(imagePreview);
-    };
-  }, [imagePreview]);
+  useEffect(() => { return () => { if (imagePreview) URL.revokeObjectURL(imagePreview); }; }, [imagePreview]);
 
   const handleImageChange = (e) => {
     const file = e.target.files[0];
-    if (file) {
-      setSelectedImage(file);
-      setImagePreview(URL.createObjectURL(file));
-      setResult(null); 
-    }
+    if (file) { setSelectedImage(file); setImagePreview(URL.createObjectURL(file)); setResult(null); }
   };
 
   const handleScan = async () => {
@@ -36,20 +28,21 @@ const DiseasePage = () => {
     try {
       const formData = new FormData();
       formData.append('image', selectedImage);
-      formData.append('lang', lang); // <-- ADDED LANG
-      
+      formData.append('lang', lang);
       const response = await api.post('/disease/scan', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
-      
-      setTimeout(() => {
-        setResult({ 
-          imageUrl: response.data.image_url, 
-          analysis: response.data.ai_analysis 
-        });
-        setLoading(false);
-      }, 1000);
+      setTimeout(() => { setResult({ imageUrl: response.data.image_url, analysis: response.data.ai_analysis }); setLoading(false); }, 1000);
     } catch (error) {
       alert(lang === 'bn' ? 'ছবি বিশ্লেষণ করতে সমস্যা হয়েছে।' : 'Error analyzing image.');
       setLoading(false);
+    }
+  };
+
+  const handleSaveAdvice = async () => {
+    try {
+      await api.post('/saved', { content: result.analysis });
+      alert(lang === 'bn' ? "পরামর্শটি সংরক্ষণ করা হয়েছে!" : "Advice saved successfully!");
+    } catch (error) {
+      alert(lang === 'bn' ? "সংরক্ষণ করা সম্ভব হয়নি।" : "Failed to save advice.");
     }
   };
 
@@ -81,15 +74,6 @@ const DiseasePage = () => {
               <button onClick={handleScan} className="w-full bg-green-700 text-white font-bold py-3 rounded-xl hover:bg-green-800 transition">{lang === 'bn' ? 'রোগ বিশ্লেষণ শুরু করুন' : 'Start Analysis'}</button>
             </div>
           )}
-
-          <div className="bg-white border border-gray-200 p-5 rounded-2xl mb-6 shadow-sm">
-            <h3 className="text-lg font-bold text-gray-800 mb-3">{lang === 'bn' ? 'ভালো ছবির টিপস' : 'Tips for good photos'}</h3>
-            <ul className="list-disc list-inside text-gray-600 space-y-2 text-sm">
-              <li>{lang === 'bn' ? 'কাছ থেকে তুলুন' : 'Take from close'}</li>
-              <li>{lang === 'bn' ? 'পর্যাপ্ত আলো রাখুন' : 'Ensure good lighting'}</li>
-              <li>{lang === 'bn' ? 'একটি পাতা ফ্রেমে রাখুন' : 'Keep one leaf in frame'}</li>
-            </ul>
-          </div>
         </div>
       )}
 
@@ -103,11 +87,7 @@ const DiseasePage = () => {
       {result && !loading && (
         <div className="animate-fade-in pb-10">
           <div className="w-full h-56 bg-[#e8f5e9] rounded-2xl mb-4 overflow-hidden">
-            {result.imageUrl ? (
-              <img src={result.imageUrl} alt="Scanned" className="w-full h-full object-cover" />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center text-gray-500">Image not available</div>
-            )}
+            {result.imageUrl ? <img src={result.imageUrl} alt="Scanned" className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center text-gray-500">Image not available</div>}
           </div>
           
           <div className="bg-white border border-gray-200 p-5 rounded-2xl mb-6 shadow-sm">
@@ -118,10 +98,10 @@ const DiseasePage = () => {
           </div>
           
           <div className="flex gap-3 mb-6">
-            <button className="flex-1 bg-white border border-gray-300 text-gray-800 py-3 rounded-xl flex items-center justify-center gap-2 font-semibold shadow-sm">
+            <button onClick={handleSaveAdvice} className="flex-1 bg-white border border-gray-300 text-gray-800 py-3 rounded-xl flex items-center justify-center gap-2 font-semibold shadow-sm hover:bg-gray-50 transition">
               <Bookmark size={18} className="text-green-700" /> {lang === 'bn' ? 'সংরক্ষণ' : 'Save'}
             </button>
-            <Link to="/chat" className="flex-1 bg-white border border-gray-300 text-gray-800 py-3 rounded-xl flex items-center justify-center gap-2 font-semibold shadow-sm">
+            <Link to="/chat" className="flex-1 bg-white border border-gray-300 text-gray-800 py-3 rounded-xl flex items-center justify-center gap-2 font-semibold shadow-sm hover:bg-gray-50 transition">
               <MessageSquare size={18} className="text-green-700" /> {lang === 'bn' ? 'AI-কে বলুন' : 'Tell AI'}
             </Link>
           </div>
@@ -131,5 +111,4 @@ const DiseasePage = () => {
     </div>
   );
 };
-
 export default DiseasePage;
