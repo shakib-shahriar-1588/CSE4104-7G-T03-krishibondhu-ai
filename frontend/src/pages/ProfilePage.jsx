@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ArrowLeft, User, Mail, Phone, MapPin, Shield, LogOut, Edit2, Save, X, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { useState, useRef } from 'react';
+import { ArrowLeft, User, Mail, Phone, MapPin, Shield, LogOut, Edit2, Save, X, ShieldAlert, ShieldCheck, Camera } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -12,9 +12,11 @@ const ProfilePage = () => {
   
   const [isEditing, setIsEditing] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
   
-  // Form State
+  const fileInputRef = useRef(null);
+
   const [formData, setFormData] = useState({
     full_name: user?.full_name || '',
     phone: user?.phone || '',
@@ -22,7 +24,6 @@ const ProfilePage = () => {
     upazila: user?.upazila || ''
   });
 
-  // TOTP State
   const [qrCode, setQrCode] = useState('');
   const [totpSecret, setTotpSecret] = useState('');
   const [totpLoading, setTotpLoading] = useState(false);
@@ -40,6 +41,33 @@ const ProfilePage = () => {
       setError(err.response?.data?.message || 'Failed to update profile');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleImageUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    if (file.size > 3 * 1024 * 1024) {
+      return alert(lang === 'bn' ? 'ছবির সাইজ ৩MB এর কম হতে হবে।' : 'Image must be less than 3MB');
+    }
+
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append('profile_picture', file);
+      
+      const res = await api.post('/auth/profile-picture', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      
+      updateProfile(res.data);
+      alert(lang === 'bn' ? 'প্রোফাইল ছবি আপডেট হয়েছে!' : 'Profile picture updated!');
+    } catch (err) {
+      console.error(err);
+      alert(lang === 'bn' ? 'ছবি আপলোড করা যায়নি।' : 'Failed to upload image');
+    } finally {
+      setUploading(false);
     }
   };
 
@@ -70,8 +98,6 @@ const ProfilePage = () => {
       {error && <div className="bg-red-50 text-red-600 p-3 rounded-xl mb-4 text-sm">{error}</div>}
 
       <div className="animate-fade-in space-y-6">
-        
-        {/* --- MAIN PROFILE CARD --- */}
         <div className="bg-white rounded-3xl border border-gray-200 shadow-sm overflow-hidden relative">
           {!isEditing && (
             <button onClick={() => setIsEditing(true)} className="absolute top-4 right-4 bg-white/20 text-white p-2 rounded-full hover:bg-white/30 transition z-10"><Edit2 size={18} /></button>
@@ -79,19 +105,39 @@ const ProfilePage = () => {
 
           <div className="h-32 bg-gradient-to-r from-green-700 to-green-500 relative">
             <div className="absolute -bottom-12 left-1/2 transform -translate-x-1/2">
-              <div className="w-24 h-24 bg-white rounded-full flex items-center justify-center shadow-md border-4 border-white">
-                <span className="text-4xl font-bold text-green-700">{initial}</span>
+              <div className="relative">
+                <div className="w-24 h-24 bg-white rounded-full flex items-center justify-center shadow-md border-4 border-white overflow-hidden">
+                  {user.profile_picture ? (
+                    <img src={user.profile_picture} alt={user.full_name} className="w-full h-full object-cover" />
+                  ) : (
+                    <span className="text-4xl font-bold text-green-700">{initial}</span>
+                  )}
+                </div>
+                <button 
+                  onClick={() => fileInputRef.current.click()} 
+                  disabled={uploading}
+                  className="absolute bottom-0 right-0 bg-green-700 text-white p-2 rounded-full border-4 border-white shadow-lg hover:bg-green-800 transition disabled:bg-gray-400"
+                >
+                  <Camera size={16} />
+                </button>
+                <input 
+                  type="file" 
+                  accept="image/*" 
+                  ref={fileInputRef} 
+                  onChange={handleImageUpload} 
+                  className="hidden" 
+                />
               </div>
             </div>
           </div>
           
           <div className="pt-16 pb-6 px-6 text-center">
+            {uploading && <p className="text-xs text-green-700 font-semibold animate-pulse mb-1">Uploading...</p>}
             <h2 className="text-2xl font-bold text-gray-800">{user.full_name}</h2>
             <p className="text-gray-500 text-sm mt-1 flex items-center justify-center gap-1"><Shield size={14} className="text-green-600" /> {user.role === 'FARMER' ? (lang === 'bn' ? 'কৃষক' : 'Farmer') : user.role}</p>
           </div>
 
           <div className="border-t border-gray-100 px-6 py-6 space-y-5">
-            {/* Email (Read Only) */}
             <div className="flex items-center gap-4">
               <div className="bg-gray-50 p-3 rounded-full"><Mail size={20} className="text-gray-600" /></div>
               <div className="flex-1">
@@ -100,7 +146,6 @@ const ProfilePage = () => {
               </div>
             </div>
 
-            {/* Full Name */}
             <div className="flex items-center gap-4">
               <div className="bg-gray-50 p-3 rounded-full"><User size={20} className="text-gray-600" /></div>
               <div className="flex-1">
@@ -109,7 +154,6 @@ const ProfilePage = () => {
               </div>
             </div>
 
-            {/* Phone */}
             <div className="flex items-center gap-4">
               <div className="bg-gray-50 p-3 rounded-full"><Phone size={20} className="text-gray-600" /></div>
               <div className="flex-1">
@@ -118,7 +162,6 @@ const ProfilePage = () => {
               </div>
             </div>
 
-            {/* District */}
             <div className="flex items-center gap-4">
               <div className="bg-gray-50 p-3 rounded-full"><MapPin size={20} className="text-gray-600" /></div>
               <div className="flex-1">
@@ -127,7 +170,6 @@ const ProfilePage = () => {
               </div>
             </div>
 
-            {/* Upazila */}
             <div className="flex items-center gap-4">
               <div className="bg-gray-50 p-3 rounded-full"><MapPin size={20} className="text-gray-600" /></div>
               <div className="flex-1">
@@ -138,7 +180,6 @@ const ProfilePage = () => {
           </div>
         </div>
 
-        {/* --- GOOGLE AUTHENTICATOR SETUP CARD --- */}
         {!isEditing && (
           <div className="bg-white p-5 rounded-3xl border border-green-200 shadow-sm">
             <h3 className="font-bold text-lg text-green-800 flex items-center gap-2 mb-2">
@@ -164,7 +205,6 @@ const ProfilePage = () => {
           </div>
         )}
 
-        {/* --- ACTION BUTTONS --- */}
         <div className="space-y-3">
           {isEditing ? (
             <div className="flex gap-3">
@@ -173,7 +213,6 @@ const ProfilePage = () => {
             </div>
           ) : (
             <>
-              {/* Admin Panel Button */}
               {user.role === 'ADMIN' && (
                 <Link to="/admin" className="w-full bg-red-50 text-red-600 font-bold py-3.5 rounded-xl border border-red-100 flex items-center justify-center gap-2 hover:bg-red-100 transition mb-3">
                   <ShieldAlert size={20} /> {lang === 'bn' ? 'অ্যাডমিন প্যানেল' : 'Admin Panel'}
@@ -186,7 +225,6 @@ const ProfilePage = () => {
             </>
           )}
         </div>
-
       </div>
     </div>
   );
