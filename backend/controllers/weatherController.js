@@ -21,12 +21,16 @@ const getWeather = async (req, res) => {
     const forecastRes = await fetch(forecastUrl);
     const forecastData = await forecastRes.json();
 
-    // Group forecast by day to get accurate Max/Min temps
     const dailyData = {};
+    // Get today's date in YYYY-MM-DD format to skip it
+    const todayDate = new Date().toISOString().split('T')[0]; 
 
     forecastData.list.forEach(item => {
       const date = item.dt_txt.split(' ')[0]; // Extract YYYY-MM-DD
       const time = item.dt_txt.split(' ')[1]; // Extract HH:MM:SS
+
+      // Skip today's entries so the forecast starts from tomorrow
+      if (date === todayDate) return;
 
       if (!dailyData[date]) {
         dailyData[date] = {
@@ -38,11 +42,9 @@ const getWeather = async (req, res) => {
         };
       }
 
-      // FIXED: Use actual temp to calculate true max and min for the day
       if (item.main.temp > dailyData[date].temp_max) dailyData[date].temp_max = item.main.temp;
       if (item.main.temp < dailyData[date].temp_min) dailyData[date].temp_min = item.main.temp;
 
-      // Pick the condition/icon from around 12:00 PM for the daily display
       if (time === '12:00:00') {
         dailyData[date].condition = item.weather[0].description;
         dailyData[date].icon = item.weather[0].icon;
@@ -53,7 +55,7 @@ const getWeather = async (req, res) => {
     const dailyForecast = Object.keys(dailyData).map(date => ({
       date: date,
       ...dailyData[date]
-    })).slice(0, 5);
+    })).slice(0, 5); // This will now strictly be tomorrow + 4 days
 
     const weatherData = {
       city: currentData.name,
