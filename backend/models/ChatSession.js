@@ -7,4 +7,7 @@ const chatSessionSchema = new mongoose.Schema({
   updated_at: { type: Date, default: Date.now }
 });
 
+// Compound index for fast sorting by user and date
+chatSessionSchema.index({ user_id: 1, updated_at: -1 });
+
 module.exports = mongoose.model('ChatSession', chatSessionSchema);

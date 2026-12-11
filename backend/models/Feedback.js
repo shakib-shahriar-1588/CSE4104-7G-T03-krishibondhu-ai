@@ -11,4 +11,7 @@ const feedbackSchema = new mongoose.Schema({
   created_at: { type: Date, default: Date.now }
 });
 
+// Index for fast loading of pending flagged feedback
+feedbackSchema.index({ is_flagged: 1, review_status: 1 });
+
 module.exports = mongoose.model('Feedback', feedbackSchema);
