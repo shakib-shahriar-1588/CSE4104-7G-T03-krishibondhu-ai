@@ -46,8 +46,6 @@ const ChatPage = () => {
 
   const handleVoiceInput = () => {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    
-    // FIXED: Proper browser support check
     if (!SpeechRecognition) {
       alert(lang === 'bn' ? 'আপনার ব্রাউজার ভয়েস ইনপুট সাপোর্ট করে না। (Google Chrome ব্যবহার করুন)' : 'Your browser does not support voice input. Please use Google Chrome.');
       return;
@@ -195,6 +193,14 @@ const ChatPage = () => {
         const formData = new FormData();
         formData.append('image', selectedImage);
         formData.append('lang', lang);
+        
+        // FIX: Pass the last 6 messages as history to the image scanner
+        const chatHistory = messages.slice(-6).map(msg => ({
+          role: msg.sender === 'user' ? 'user' : 'model',
+          parts: [{ text: msg.text }]
+        }));
+        formData.append('history', JSON.stringify(chatHistory));
+
         const response = await api.post('/disease/scan', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
         aiReply = response.data.ai_analysis;
         savedImageUrl = response.data.image_url;
