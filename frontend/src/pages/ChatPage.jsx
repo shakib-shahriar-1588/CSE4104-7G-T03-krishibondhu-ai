@@ -46,7 +46,13 @@ const ChatPage = () => {
 
   const handleVoiceInput = () => {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) return alert(lang === 'bn' ? 'আপনার ব্রাউজার ভয়েস ইনপুট সাপোর্ট করে না।' : 'Browser not supported');
+    
+    // FIXED: Proper browser support check
+    if (!SpeechRecognition) {
+      alert(lang === 'bn' ? 'আপনার ব্রাউজার ভয়েস ইনপুট সাপোর্ট করে না। (Google Chrome ব্যবহার করুন)' : 'Your browser does not support voice input. Please use Google Chrome.');
+      return;
+    }
+
     if (isListening) { recognitionRef.current?.stop(); setIsListening(false); return; }
     
     const recognition = new SpeechRecognition();
@@ -56,7 +62,13 @@ const ChatPage = () => {
 
     recognition.onstart = () => setIsListening(true);
     recognition.onend = () => setIsListening(false);
-    recognition.onerror = () => setIsListening(false);
+    recognition.onerror = (event) => {
+      console.error("Speech error:", event.error);
+      setIsListening(false);
+      if (event.error === 'not-allowed') {
+        alert(lang === 'bn' ? 'অনুগ্রহ করে মাইক্রোফোন ব্যবহারের অনুমতি দিন।' : 'Please allow microphone permissions.');
+      }
+    };
 
     recognition.onresult = (event) => {
       const transcript = event.results[0][0].transcript;
@@ -182,7 +194,7 @@ const ChatPage = () => {
       if (selectedImage) {
         const formData = new FormData();
         formData.append('image', selectedImage);
-        formData.append('lang', lang); // <-- ADDED LANG
+        formData.append('lang', lang);
         const response = await api.post('/disease/scan', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
         aiReply = response.data.ai_analysis;
         savedImageUrl = response.data.image_url;
@@ -191,7 +203,6 @@ const ChatPage = () => {
           role: msg.sender === 'user' ? 'user' : 'model',
           parts: [{ text: msg.text }]
         }));
-        // ADDED LANG TO PAYLOAD
         const response = await api.post('/ai/chat', { message: messageText, history: chatHistory, lang: lang });
         aiReply = response.data.reply;
       }
@@ -251,7 +262,6 @@ const ChatPage = () => {
   return (
     <div className="flex h-[calc(100vh-80px)] md:h-[calc(100vh-140px)] bg-[#fcfdfa] rounded-xl overflow-hidden relative border border-gray-200 shadow-sm">
       
-      {/* SIDEBAR */}
       {user && (
         <div className={`absolute md:relative z-40 h-full bg-white border-r border-gray-200 flex flex-col w-64 transition-transform duration-300 ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}>
           <div className="p-4 border-b border-gray-200 flex justify-between items-center">
@@ -275,7 +285,6 @@ const ChatPage = () => {
         <div onClick={() => setIsSidebarOpen(false)} className="md:hidden fixed inset-0 bg-black/40 z-30"></div>
       )}
 
-      {/* MAIN CHAT AREA */}
       <div className="flex-1 flex flex-col h-full relative z-10 bg-[#fcfdfa]">
         <div className="flex justify-between items-center p-4 border-b border-gray-200 bg-white">
           <div className="flex items-center gap-2">
@@ -312,11 +321,9 @@ const ChatPage = () => {
                     <button disabled={msg.isSaving} onClick={() => handleFeedback(msg._id, 'NOT_HELPFUL', true)} className="text-gray-400 hover:text-yellow-600 text-xs flex items-center gap-1 font-semibold transition disabled:cursor-not-allowed">
                       <Flag size={14}/> Flag
                     </button>
-                    
                     <button onClick={() => handleSaveAdvice(msg.text)} className="text-gray-400 hover:text-blue-600 text-xs flex items-center gap-1 font-semibold transition">
                       <Bookmark size={14}/> Save
                     </button>
-                    
                     {msg.isSaving && <span className="text-[10px] text-gray-400 ml-auto">(Saving...)</span>}
                   </div>
                 )}

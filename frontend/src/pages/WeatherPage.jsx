@@ -34,7 +34,7 @@ const WeatherPage = () => {
     } else {
       fetchWeatherByCity('Khulna');
     }
-  }, []);
+  }, [lang]); // Re-fetch if language changes
 
   useEffect(() => {
     if (weather && weather.city !== lastCityRef.current) {
@@ -197,7 +197,6 @@ const WeatherPage = () => {
                 </div>
                 <div className="text-sm font-medium text-gray-600 text-right w-1/2">
                   <span className="text-gray-900 font-bold">{displayTemp(day.temp_max)} / {displayTemp(day.temp_min)}</span> 
-                  {/* FIXED: Translated 'rain' */}
                   <span className="text-blue-500 ml-2 block text-xs">{Math.round(day.pop)}% {lang === 'bn' ? 'বৃষ্টি' : 'rain'}</span>
                 </div>
               </div>
