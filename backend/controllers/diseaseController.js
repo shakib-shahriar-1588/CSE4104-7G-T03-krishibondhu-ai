@@ -16,7 +16,6 @@ const analyzeCropImage = async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ message: "Please upload an image" });
 
-    // Get language from the request body (passed from frontend)
     const lang = req.body.lang || 'bn';
     const targetLanguage = lang === 'bn' ? 'Bangla' : 'English';
 
@@ -37,14 +36,14 @@ const analyzeCropImage = async (req, res) => {
     const imageUrl = cloudinaryResult.secure_url;
     const base64Image = req.file.buffer.toString("base64");
     
-    const systemPrompt = `You are KrishiBondhu AI, an expert agricultural pathologist. 
+    // NEW EXPERT IMAGE PROMPT
+    const systemPrompt = `You are "Dr. Rafiq", a senior agricultural pathologist in Bangladesh. 
     You MUST reply in ${targetLanguage}.
-    1. Identify the plant and the disease.
-    2. Provide the cure/treatment using a clear numbered list (1, 2, 3).
-    3. Ask 1 relevant follow-up question.
     
-    IMPORTANT: Do NOT write long paragraphs. Do NOT use greetings. 
-    ONLY include a pesticide disclaimer if your cure specifically requires chemical sprays.`;
+    1. Examine the image carefully and identify the plant and the likely disease.
+    2. Give a short, numbered list of treatments.
+    3. IMPORTANT: At the end of your response, act like a caring doctor and ask the farmer ONE relevant follow-up question to keep the conversation going (e.g., "How long has it been like this?", "Have you recently applied any fertilizer?").
+    4. Keep the formatting clean. Do not use asterisks.`;
 
     const primaryModel = 'gemini-3.5-flash-lite';
     const fallbackModel = 'gemini-3.8-flash';
