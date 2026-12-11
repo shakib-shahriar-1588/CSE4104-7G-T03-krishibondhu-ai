@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { ArrowLeft, Cloud, MapPin, AlertTriangle, Sparkles, Search, LocateFixed, Droplets, Wind } from 'lucide-react';
+import { ArrowLeft, Cloud, MapPin, AlertTriangle, Sparkles, Search, LocateFixed, Droplets, Wind, Sun, CloudRain, CloudLightning, Snowflake } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import api from '../api/axios';
 import { useLanguage } from '../context/LanguageContext';
@@ -19,7 +19,6 @@ const WeatherPage = () => {
   const [suggestions, setSuggestions] = useState([]);
   const [locating, setLocating] = useState(false);
 
-  // Prevent AI warning from re-generating on unit toggle
   const lastCityRef = useRef('');
 
   useEffect(() => {
@@ -37,7 +36,6 @@ const WeatherPage = () => {
     }
   }, []);
 
-  // Only generate AI warning if the city actually changed
   useEffect(() => {
     if (weather && weather.city !== lastCityRef.current) {
       lastCityRef.current = weather.city;
@@ -95,8 +93,12 @@ const WeatherPage = () => {
     setLoadingWarning(true);
     setAiWarning('');
     try {
-      const prompt = `Current weather in ${weatherData.city}: ${weatherData.temperature}°C, humidity ${weatherData.humidity}%, condition: ${weatherData.condition}. Provide a very short (max 1-2 sentences), practical agricultural warning for farmers. Reply ONLY with the warning in ${lang === 'bn' ? 'Bangla' : 'English'}.`;
-      const response = await api.post('/ai/chat', { message: prompt });
+      // FORCED BANGLA PROMPT
+      const prompt = `You are an agricultural expert in Bangladesh. The current weather in ${weatherData.city} is ${weatherData.temperature}°C with ${weatherData.humidity}% humidity and ${weatherData.condition}. 
+      Provide a very short (max 2 sentences) practical warning for farmers. 
+      You MUST reply ONLY in Bangla (Bengali). Do NOT reply in English. Do NOT use bullet points or asterisks.`;
+      
+      const response = await api.post('/ai/chat', { message: prompt, lang: 'bn' });
       setAiWarning(response.data.reply);
     } catch (error) {
       setAiWarning(lang === 'bn' ? 'আবহাওয়া বিশ্লেষণ করা যাচ্ছে না।' : 'Could not analyze weather.');
@@ -119,6 +121,19 @@ const WeatherPage = () => {
     return date.toLocaleDateString(lang === 'bn' ? 'bn-BD' : 'en-US', { weekday: 'long', month: 'short', day: 'numeric' });
   };
 
+  // CUSTOM ICON MAPPER (Fixes the black circles)
+  const renderWeatherIcon = (iconCode, size = 24) => {
+    if (!iconCode) return <Cloud size={size} className="text-green-700" />;
+    const code = iconCode.substring(0, 2); // gets '01', '02', '10', etc.
+    
+    if (code === '01') return <Sun size={size} className="text-yellow-500" />;
+    if (['02', '03', '04'].includes(code)) return <Cloud size={size} className="text-gray-500" />;
+    if (['09', '10'].includes(code)) return <CloudRain size={size} className="text-blue-500" />;
+    if (code === '11') return <CloudLightning size={size} className="text-yellow-600" />;
+    if (code === '13') return <Snowflake size={size} className="text-cyan-400" />;
+    return <Cloud size={size} className="text-gray-500" />;
+  };
+
   return (
     <div className="p-5 md:p-8 max-w-2xl mx-auto min-h-screen">
       <div className="flex justify-between items-center mb-6">
@@ -139,7 +154,9 @@ const WeatherPage = () => {
             <button onClick={toggleUnit} className="absolute top-4 right-4 bg-white/20 px-3 py-1 rounded-lg text-sm font-bold hover:bg-white/30 transition">°{unit}</button>
             
             <div className="flex items-center gap-4 mb-6">
-              <img src={`https://openweathermap.org/img/wn/${weather.icon}@2x.png`} alt="weather icon" className="w-20 h-20 -ml-4" />
+              <div className="bg-white/20 p-3 rounded-full">
+                {renderWeatherIcon(weather.icon, 40)}
+              </div>
               <div>
                 <h2 className="text-6xl font-bold">{displayTemp(weather.temperature)}</h2>
                 <p className="text-sm text-gray-200 capitalize">{weather.condition}</p>
@@ -149,7 +166,7 @@ const WeatherPage = () => {
             <div className="flex flex-wrap gap-4 text-sm text-gray-200 border-t border-white/20 pt-4">
               <p className="flex items-center gap-1 font-bold"><MapPin size={16} /> {weather.city}</p>
               <p className="flex items-center gap-1"><Droplets size={16} /> {weather.humidity}%</p>
-              <p className="flex items-center gap-1"><Wind size={16} /> Feels like {displayTemp(weather.feels_like)}</p>
+              <p className="flex items-center gap-1"><Wind size={16} /> {lang === 'bn' ? 'অনুভূত হচ্ছে' : 'Feels like'} {displayTemp(weather.feels_like)}</p>
             </div>
           </div>
 
@@ -162,13 +179,15 @@ const WeatherPage = () => {
             </div>
           </div>
 
-          {/* REAL 5-DAY FORECAST */}
+          {/* 5-DAY FORECAST */}
           <h3 className="text-lg font-bold text-gray-800 mb-3">{lang === 'bn' ? 'আগামী ৫ দিন' : 'Next 5 Days'}</h3>
           <div className="space-y-3">
             {weather.forecast.map((day, index) => (
               <div key={index} className="bg-white border border-gray-200 p-3 rounded-xl flex justify-between items-center shadow-sm">
                 <div className="flex items-center gap-3 w-1/2">
-                  <img src={`https://openweathermap.org/img/wn/${day.icon}.png`} alt="icon" className="w-10 h-10" />
+                  <div className="p-2 bg-gray-50 rounded-full">
+                    {renderWeatherIcon(day.icon, 28)}
+                  </div>
                   <div>
                     <p className="font-semibold text-gray-800 text-sm">{formatDate(day.date)}</p>
                     <p className="text-[10px] text-gray-500 capitalize">{day.condition}</p>

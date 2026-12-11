@@ -13,37 +13,47 @@ const getWeather = async (req, res) => {
       return res.status(400).json({ message: "Please provide a city or coordinates" });
     }
 
-    // Fetch current weather
     const currentRes = await fetch(currentUrl);
     if (!currentRes.ok) return res.status(currentRes.status).json({ message: "City not found" });
     const currentData = await currentRes.json();
 
-    // Fetch 5-day forecast
     const forecastRes = await fetch(forecastUrl);
     const forecastData = await forecastRes.json();
 
-    // OpenWeatherMap returns 40 items (every 3 hours). We will filter to get 1 reading per day (around 12:00 PM)
-    const dailyForecast = [];
-    const seenDates = new Set();
+    // Group forecast by day to get accurate Max/Min temps
+    const dailyData = {};
 
     forecastData.list.forEach(item => {
       const date = item.dt_txt.split(' ')[0]; // Extract YYYY-MM-DD
       const time = item.dt_txt.split(' ')[1]; // Extract HH:MM:SS
 
-      // Pick the reading closest to 12:00 PM (12:00:00) for each day
-      if (time === '12:00:00' && !seenDates.has(date)) {
-        dailyForecast.push({
-          date: date,
-          temp_max: item.main.temp_max,
-          temp_min: item.main.temp_min,
+      if (!dailyData[date]) {
+        dailyData[date] = {
+          temp_max: -Infinity,
+          temp_min: Infinity,
           condition: item.weather[0].description,
           icon: item.weather[0].icon,
-          humidity: item.main.humidity,
-          pop: item.pop * 100 // Probability of precipitation in %
-        });
-        seenDates.add(date);
+          pop: item.pop * 100
+        };
+      }
+
+      // Update actual max/min for the day
+      if (item.main.temp_max > dailyData[date].temp_max) dailyData[date].temp_max = item.main.temp_max;
+      if (item.main.temp_min < dailyData[date].temp_min) dailyData[date].temp_min = item.main.temp_min;
+
+      // Pick the condition/icon from around 12:00 PM for the daily display
+      if (time === '12:00:00') {
+        dailyData[date].condition = item.weather[0].description;
+        dailyData[date].icon = item.weather[0].icon;
+        dailyData[date].pop = item.pop * 100;
       }
     });
+
+    // Convert object to array and take the first 5 days
+    const dailyForecast = Object.keys(dailyData).map(date => ({
+      date: date,
+      ...dailyData[date]
+    })).slice(0, 5);
 
     const weatherData = {
       city: currentData.name,
@@ -52,7 +62,7 @@ const getWeather = async (req, res) => {
       humidity: currentData.main.humidity,
       condition: currentData.weather[0].description,
       icon: currentData.weather[0].icon,
-      forecast: dailyForecast.slice(0, 5) // Return exactly 5 days
+      forecast: dailyForecast
     };
 
     res.status(200).json({ success: true, weather: weatherData });

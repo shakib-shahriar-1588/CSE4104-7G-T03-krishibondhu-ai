@@ -1,0 +1,15 @@
+[33m4077abe[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m)[m Implemented real 5-day forecast and optimized AI warning API calls
+[33m7079c38[m Made Reminders fully functional with MongoDB persistence
+[33mf1801bb[m Weather page now remembers user location after refresh
+[33m7f9dc9a[m Fixed blank screen crash on weather page
+[33mae8a2c1[m Added live geolocation feature for weather details
+[33m07dd0b1[m Update README.md
+[33m87a2a37[m Update README.md
+[33mb97b220[m Add files via upload
+[33m8aa9fde[m Relaxed rate limit for demo purposes
+[33m41abbeb[m Restored Forgot Password page with TOTP flow and route
+[33m655fd99[m Re-added Forgot Password link to Login Page
+[33m4618f44[m Fixed TOTP generation by updating to new otplib API
+[33ma150d2d[m Fixed TOTP imports and added error logging
+[33m421f6bc[m Fixed duplicate import syntax error in backend
+[33m93c6ff3[m Re-added Forgot Password with secure Google Authenticator (TOTP) flow
