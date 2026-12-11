@@ -46,7 +46,7 @@ const WeatherPage = () => {
   const fetchWeatherByCity = async (cityName) => {
     setLoading(true);
     try {
-      const response = await api.get(`/weather?city=${encodeURIComponent(cityName)}`);
+      const response = await api.get(`/weather?city=${encodeURIComponent(cityName)}&lang=${lang}`);
       setWeather(response.data.weather);
       setShowSearch(false);
       localStorage.setItem('weatherLocation', JSON.stringify({ type: 'city', value: cityName }));
@@ -62,7 +62,7 @@ const WeatherPage = () => {
   const fetchWeatherByCoords = async (lat, lon) => {
     setLoading(true);
     try {
-      const response = await api.get(`/weather?lat=${lat}&lon=${lon}`);
+      const response = await api.get(`/weather?lat=${lat}&lon=${lon}&lang=${lang}`);
       setWeather(response.data.weather);
       setShowSearch(false);
       localStorage.setItem('weatherLocation', JSON.stringify({ type: 'coords', lat, lon }));
@@ -93,15 +93,22 @@ const WeatherPage = () => {
     setLoadingWarning(true);
     setAiWarning('');
     try {
-      // FORCED BANGLA PROMPT
-      const prompt = `You are an agricultural expert in Bangladesh. The current weather in ${weatherData.city} is ${weatherData.temperature}°C with ${weatherData.humidity}% humidity and ${weatherData.condition}. 
-      Provide a very short (max 2 sentences) practical warning for farmers. 
-      You MUST reply ONLY in Bangla (Bengali). Do NOT reply in English. Do NOT use bullet points or asterisks.`;
+      const prompt = `You are an agricultural expert in Bangladesh. Current weather in ${weatherData.city} is ${weatherData.temperature}°C with ${weatherData.humidity}% humidity. Provide a very short (max 2 sentences) practical warning for farmers. Reply ONLY in ${lang === 'bn' ? 'Bangla' : 'English'}. Do NOT use asterisks.`;
       
-      const response = await api.post('/ai/chat', { message: prompt, lang: 'bn' });
+      const response = await api.post('/ai/chat', { message: prompt, lang: lang });
       setAiWarning(response.data.reply);
     } catch (error) {
-      setAiWarning(lang === 'bn' ? 'আবহাওয়া বিশ্লেষণ করা যাচ্ছে না।' : 'Could not analyze weather.');
+      // SMART FALLBACK if API fails
+      let fallback = lang === 'bn' ? "আজকের আবহাওয়া স্বাভাবিক। ফসলের নিয়মিত যত্ন নিন।" : "Weather is normal today. Take regular care of your crops.";
+      const cond = weatherData.condition.toLowerCase();
+      
+      if (cond.includes('rain') || cond.includes('বৃষ্টি')) {
+        fallback = lang === 'bn' ? "আজ বৃষ্টির সম্ভাবনা আছে। জমিতে অতিরিক্ত পানি যাতে না জমে সেদিকে খেয়াল রাখুন।" : "Rain expected today. Ensure proper drainage in your fields.";
+      } else if (cond.includes('clear') || cond.includes('পরিষ্কার')) {
+        fallback = lang === 'bn' ? "আজ আকাশ পরিষ্কার। ফসলের প্রয়োজনে সেচ দিতে পারেন।" : "Clear sky today. You can irrigate your crops if needed.";
+      }
+      
+      setAiWarning(fallback);
     } finally {
       setLoadingWarning(false);
     }
@@ -121,11 +128,9 @@ const WeatherPage = () => {
     return date.toLocaleDateString(lang === 'bn' ? 'bn-BD' : 'en-US', { weekday: 'long', month: 'short', day: 'numeric' });
   };
 
-  // CUSTOM ICON MAPPER (Fixes the black circles)
   const renderWeatherIcon = (iconCode, size = 24) => {
     if (!iconCode) return <Cloud size={size} className="text-green-700" />;
-    const code = iconCode.substring(0, 2); // gets '01', '02', '10', etc.
-    
+    const code = iconCode.substring(0, 2);
     if (code === '01') return <Sun size={size} className="text-yellow-500" />;
     if (['02', '03', '04'].includes(code)) return <Cloud size={size} className="text-gray-500" />;
     if (['09', '10'].includes(code)) return <CloudRain size={size} className="text-blue-500" />;
@@ -145,11 +150,10 @@ const WeatherPage = () => {
       {loading ? (
         <div className="flex flex-col justify-center items-center h-64">
           <div className="w-12 h-12 border-4 border-green-200 border-t-green-700 rounded-full animate-spin mb-4"></div>
-          {locating && <p className="text-green-700 font-semibold animate-pulse">Locating...</p>}
+          {locating && <p className="text-green-700 font-semibold animate-pulse">{lang === 'bn' ? 'লোকেশন খোঁজা হচ্ছে...' : 'Locating...'}</p>}
         </div>
       ) : weather ? (
         <div className="animate-fade-in pb-10">
-          {/* CURRENT WEATHER */}
           <div className="bg-[#1b5e20] text-white p-6 rounded-3xl mb-4 shadow-md relative overflow-hidden">
             <button onClick={toggleUnit} className="absolute top-4 right-4 bg-white/20 px-3 py-1 rounded-lg text-sm font-bold hover:bg-white/30 transition">°{unit}</button>
             
@@ -170,16 +174,14 @@ const WeatherPage = () => {
             </div>
           </div>
 
-          {/* AI WARNING */}
           <div className="bg-[#fff8e1] border border-yellow-200 p-4 rounded-xl flex items-start gap-3 mb-6 shadow-sm">
             {loadingWarning ? <Sparkles size={24} className="text-yellow-600 animate-pulse mt-0.5" /> : <AlertTriangle size={24} className="text-yellow-600 mt-0.5 shrink-0" />}
             <div>
               <p className="text-yellow-800 font-bold text-sm mb-1">{lang === 'bn' ? 'এআই কৃষি সতর্কতা:' : 'AI Agriculture Alert:'}</p>
-              <p className="text-yellow-800 text-sm leading-relaxed">{loadingWarning ? 'Analyzing...' : aiWarning}</p>
+              <p className="text-yellow-800 text-sm leading-relaxed">{loadingWarning ? (lang === 'bn' ? 'বিশ্লেষণ করা হচ্ছে...' : 'Analyzing...') : aiWarning}</p>
             </div>
           </div>
 
-          {/* 5-DAY FORECAST */}
           <h3 className="text-lg font-bold text-gray-800 mb-3">{lang === 'bn' ? 'আগামী ৫ দিন' : 'Next 5 Days'}</h3>
           <div className="space-y-3">
             {weather.forecast.map((day, index) => (
@@ -195,13 +197,13 @@ const WeatherPage = () => {
                 </div>
                 <div className="text-sm font-medium text-gray-600 text-right w-1/2">
                   <span className="text-gray-900 font-bold">{displayTemp(day.temp_max)} / {displayTemp(day.temp_min)}</span> 
-                  <span className="text-blue-500 ml-2 block text-xs">{Math.round(day.pop)}% rain</span>
+                  {/* FIXED: Translated 'rain' */}
+                  <span className="text-blue-500 ml-2 block text-xs">{Math.round(day.pop)}% {lang === 'bn' ? 'বৃষ্টি' : 'rain'}</span>
                 </div>
               </div>
             ))}
           </div>
 
-          {/* CONTROLS */}
           <div className="mt-6 space-y-3">
             <button onClick={fetchLiveLocation} className="w-full bg-[#e8f5e9] border border-green-300 text-green-800 py-3 rounded-xl font-bold shadow-sm hover:bg-green-200 transition flex items-center justify-center gap-2">
               <LocateFixed size={18} /> {lang === 'bn' ? 'আমার লোকেশন ব্যবহার করুন' : 'Use My Live Location'}
@@ -214,7 +216,7 @@ const WeatherPage = () => {
             ) : (
               <div className="bg-white p-4 rounded-xl border border-gray-300 shadow-md">
                 <div className="relative">
-                  <input type="text" placeholder="Type city/district..." value={searchQuery} onChange={handleSearchChange} className="w-full border border-gray-300 rounded-lg pl-10 pr-4 py-2 focus:outline-none focus:border-green-700" />
+                  <input type="text" placeholder={lang === 'bn' ? 'শহরের নাম লিখুন...' : 'Type city/district...'} value={searchQuery} onChange={handleSearchChange} className="w-full border border-gray-300 rounded-lg pl-10 pr-4 py-2 focus:outline-none focus:border-green-700" />
                   <Search size={18} className="absolute left-3 top-2.5 text-gray-400" />
                 </div>
                 {suggestions.length > 0 && (
@@ -226,7 +228,7 @@ const WeatherPage = () => {
                     ))}
                   </div>
                 )}
-                <button onClick={() => setShowSearch(false)} className="text-xs text-red-500 mt-2 font-semibold underline w-full text-right">Cancel</button>
+                <button onClick={() => setShowSearch(false)} className="text-xs text-red-500 mt-2 font-semibold underline w-full text-right">{lang === 'bn' ? 'বাতিল' : 'Cancel'}</button>
               </div>
             )}
           </div>

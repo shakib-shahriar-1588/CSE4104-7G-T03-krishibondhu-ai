@@ -1,14 +1,15 @@
 const getWeather = async (req, res) => {
   try {
-    const { city, lat, lon } = req.query;
+    const { city, lat, lon, lang } = req.query;
+    const language = lang || 'en';
     let currentUrl, forecastUrl;
 
     if (lat && lon) {
-      currentUrl = `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${process.env.WEATHER_API_KEY}&units=metric`;
-      forecastUrl = `https://api.openweathermap.org/data/2.5/forecast?lat=${lat}&lon=${lon}&appid=${process.env.WEATHER_API_KEY}&units=metric`;
+      currentUrl = `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${process.env.WEATHER_API_KEY}&units=metric&lang=${language}`;
+      forecastUrl = `https://api.openweathermap.org/data/2.5/forecast?lat=${lat}&lon=${lon}&appid=${process.env.WEATHER_API_KEY}&units=metric&lang=${language}`;
     } else if (city) {
-      currentUrl = `https://api.openweathermap.org/data/2.5/weather?q=${city},BD&appid=${process.env.WEATHER_API_KEY}&units=metric`;
-      forecastUrl = `https://api.openweathermap.org/data/2.5/forecast?q=${city},BD&appid=${process.env.WEATHER_API_KEY}&units=metric`;
+      currentUrl = `https://api.openweathermap.org/data/2.5/weather?q=${city},BD&appid=${process.env.WEATHER_API_KEY}&units=metric&lang=${language}`;
+      forecastUrl = `https://api.openweathermap.org/data/2.5/forecast?q=${city},BD&appid=${process.env.WEATHER_API_KEY}&units=metric&lang=${language}`;
     } else {
       return res.status(400).json({ message: "Please provide a city or coordinates" });
     }
@@ -37,9 +38,9 @@ const getWeather = async (req, res) => {
         };
       }
 
-      // Update actual max/min for the day
-      if (item.main.temp_max > dailyData[date].temp_max) dailyData[date].temp_max = item.main.temp_max;
-      if (item.main.temp_min < dailyData[date].temp_min) dailyData[date].temp_min = item.main.temp_min;
+      // FIXED: Use actual temp to calculate true max and min for the day
+      if (item.main.temp > dailyData[date].temp_max) dailyData[date].temp_max = item.main.temp;
+      if (item.main.temp < dailyData[date].temp_min) dailyData[date].temp_min = item.main.temp;
 
       // Pick the condition/icon from around 12:00 PM for the daily display
       if (time === '12:00:00') {
@@ -49,7 +50,6 @@ const getWeather = async (req, res) => {
       }
     });
 
-    // Convert object to array and take the first 5 days
     const dailyForecast = Object.keys(dailyData).map(date => ({
       date: date,
       ...dailyData[date]
