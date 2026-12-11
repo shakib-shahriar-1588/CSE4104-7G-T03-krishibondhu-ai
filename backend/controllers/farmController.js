@@ -1,10 +1,7 @@
 const FarmRecord = require('../models/FarmRecord');
 
-// @desc    Create a new farm record
-// @route   POST /api/records
 const createRecord = async (req, res) => {
   try {
-    // SECURITY FIX: Whitelist allowed fields to prevent mass assignment
     const record = await FarmRecord.create({ 
       user_id: req.user._id,
       crop_name: req.body.crop_name,
@@ -14,43 +11,50 @@ const createRecord = async (req, res) => {
     }); 
     res.status(201).json(record);
   } catch (error) {
-    console.error("Farm Record Error:", error);
     res.status(500).json({ message: 'Failed to create record' });
   }
 };
 
-// @desc    Get all farm records for the logged-in user
-// @route   GET /api/records
 const getRecords = async (req, res) => {
   try {
     const records = await FarmRecord.find({ user_id: req.user._id }).sort({ created_at: -1 });
     res.status(200).json(records);
   } catch (error) {
-    console.error("Fetch Records Error:", error);
     res.status(500).json({ message: 'Failed to fetch records' });
   }
 };
 
-// @desc    Delete a farm record
-// @route   DELETE /api/records/:id
+// NEW: Update a record (Edit or Mark Complete)
+const updateRecord = async (req, res) => {
+  try {
+    const record = await FarmRecord.findById(req.params.id);
+    if (!record) return res.status(404).json({ message: 'Record not found' });
+    if (record.user_id.toString() !== req.user._id.toString()) return res.status(401).json({ message: 'Not authorized' });
+
+    record.crop_name = req.body.crop_name || record.crop_name;
+    record.field_name = req.body.field_name || record.field_name;
+    record.area_decimal = req.body.area_decimal || record.area_decimal;
+    record.sowing_date = req.body.sowing_date || record.sowing_date;
+    record.status = req.body.status || record.status;
+
+    const updatedRecord = await record.save();
+    res.status(200).json(updatedRecord);
+  } catch (error) {
+    res.status(500).json({ message: 'Failed to update record' });
+  }
+};
+
 const deleteRecord = async (req, res) => {
   try {
     const record = await FarmRecord.findById(req.params.id);
-    
-    // Check if record exists and belongs to the user
-    if (!record) {
-      return res.status(404).json({ message: 'Record not found' });
-    }
-    if (record.user_id.toString() !== req.user._id.toString()) {
-      return res.status(401).json({ message: 'Not authorized' });
-    }
+    if (!record) return res.status(404).json({ message: 'Record not found' });
+    if (record.user_id.toString() !== req.user._id.toString()) return res.status(401).json({ message: 'Not authorized' });
 
     await record.deleteOne();
     res.status(200).json({ message: 'Record deleted successfully' });
   } catch (error) {
-    console.error("Delete Record Error:", error);
     res.status(500).json({ message: 'Failed to delete record' });
   }
 };
 
-module.exports = { createRecord, getRecords, deleteRecord };
+module.exports = { createRecord, getRecords, updateRecord, deleteRecord };
