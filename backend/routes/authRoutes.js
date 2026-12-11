@@ -1,11 +1,8 @@
 const express = require('express');
 const router = express.Router();
 const { 
-  registerUser, 
-  loginUser, 
-  updateUserProfile,
-  generateTotp,
-  resetPasswordWithTotp 
+  registerUser, loginUser, updateUserProfile, uploadProfilePicture,
+  generateTotp, resetPasswordWithTotp, upload
 } = require('../controllers/authController');
 const { protect } = require('../middleware/authMiddleware');
 const { loginLimiter } = require('../middleware/rateLimiter');
@@ -16,8 +13,7 @@ router.post('/login', loginLimiter, loginUser);
 
 // Protected Routes
 router.put('/profile', protect, updateUserProfile);
-
-// TOTP Password Reset Routes
+router.post('/profile-picture', protect, upload.single('profile_picture'), uploadProfilePicture);
 router.post('/generate-totp', protect, generateTotp);
 router.post('/reset-password-totp', resetPasswordWithTotp);
 

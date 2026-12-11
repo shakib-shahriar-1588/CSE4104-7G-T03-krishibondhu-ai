@@ -2,8 +2,22 @@ const User = require('../models/User');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const logActivity = require('../utils/logger');
-const { generateSecret, generateURI, verify } = require('otplib'); // <-- NEW IMPORT
+const { generateSecret, generateURI, verify } = require('otplib');
 const qrcode = require('qrcode');
+const multer = require('multer');
+const cloudinary = require('../config/cloudinary');
+const streamifier = require('streamifier');
+
+// Multer setup for profile picture uploads
+const storage = multer.memoryStorage();
+const upload = multer({ 
+  storage: storage,
+  limits: { fileSize: 3 * 1024 * 1024, files: 1 },
+  fileFilter: (req, file, cb) => {
+    if (file.mimetype.startsWith('image/')) cb(null, true);
+    else cb(new Error('Only images are allowed'), false);
+  }
+});
 
 const generateToken = (id) => {
   return jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: '7d' }); 
@@ -26,6 +40,7 @@ const registerUser = async (req, res) => {
 
     res.status(201).json({
       _id: user.id, full_name: user.full_name, email: user.email, role: user.role,
+      profile_picture: user.profile_picture,
       token: generateToken(user._id)
     });
   } catch (error) {
@@ -53,6 +68,7 @@ const loginUser = async (req, res) => {
       res.json({
         _id: user.id, full_name: user.full_name, email: user.email, role: user.role,
         phone: user.phone, district: user.district, upazila: user.upazila,
+        profile_picture: user.profile_picture,
         token: generateToken(user._id)
       });
     } else {
@@ -63,7 +79,7 @@ const loginUser = async (req, res) => {
   }
 };
 
-// 3. Update Profile
+// 3. Update Profile (text fields)
 const updateUserProfile = async (req, res) => {
   try {
     const user = await User.findById(req.user._id);
@@ -77,7 +93,8 @@ const updateUserProfile = async (req, res) => {
       res.json({
         _id: updatedUser._id, full_name: updatedUser.full_name, email: updatedUser.email,
         role: updatedUser.role, phone: updatedUser.phone, district: updatedUser.district,
-        upazila: updatedUser.upazila, token: generateToken(updatedUser._id)
+        upazila: updatedUser.upazila, profile_picture: updatedUser.profile_picture,
+        token: generateToken(updatedUser._id)
       });
     }
   } catch (error) {
@@ -85,81 +102,90 @@ const updateUserProfile = async (req, res) => {
   }
 };
 
-// 4. Generate TOTP Secret & QR Code (For Profile Setup)
+// 4. Upload Profile Picture
+const uploadProfilePicture = async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ message: 'No image uploaded' });
+    
+    const user = await User.findById(req.user._id);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    
+    const uploadFromBuffer = () => {
+      return new Promise((resolve, reject) => {
+        const cld_upload_stream = cloudinary.uploader.upload_stream(
+          { 
+            folder: 'krishibondhu_profiles',
+            transformation: [{ width: 300, height: 300, crop: 'fill' }]
+          },
+          (error, result) => {
+            if (result) resolve(result);
+            else reject(error);
+          }
+        );
+        streamifier.createReadStream(req.file.buffer).pipe(cld_upload_stream);
+      });
+    };
+    
+    const result = await uploadFromBuffer();
+    user.profile_picture = result.secure_url;
+    await user.save();
+    
+    res.status(200).json({ 
+      _id: user._id, full_name: user.full_name, email: user.email,
+      role: user.role, phone: user.phone, district: user.district,
+      upazila: user.upazila, profile_picture: user.profile_picture,
+      token: generateToken(user._id)
+    });
+  } catch (error) {
+    console.error('Profile picture error:', error);
+    res.status(500).json({ message: 'Failed to upload image' });
+  }
+};
+
+// 5. Generate TOTP Secret & QR Code
 const generateTotp = async (req, res) => {
   try {
-    console.log("TOTP Generation Request for User ID:", req.user._id);
-
     const user = await User.findById(req.user._id);
-    if (!user) {
-      console.error("TOTP Error: User not found");
-      return res.status(404).json({ message: 'User not found' });
-    }
+    if (!user) return res.status(404).json({ message: 'User not found' });
 
-    // Use the new API function
     const secret = generateSecret();
-    
     user.totpSecret = secret;
     await user.save();
-    console.log("TOTP Secret successfully saved to DB");
 
-    // Use the new API function to create the otpauth URL
-    const otpauth = generateURI({
-      issuer: 'KrishiBondhu AI',
-      label: user.email,
-      secret: secret,
-    });
-
+    const otpauth = generateURI({ issuer: 'KrishiBondhu AI', label: user.email, secret: secret });
     const qrCodeUrl = await qrcode.toDataURL(otpauth);
-    console.log("QR Code generated successfully");
 
     res.status(200).json({ success: true, qrCodeUrl, secret });
   } catch (error) {
-    console.error("TOTP Generation Error Details:", error); 
+    console.error("TOTP Generation Error Details:", error);
     res.status(500).json({ message: 'Failed to generate TOTP', error: error.message });
   }
 };
 
-// 5. Verify TOTP Code and Reset Password
+// 6. Verify TOTP Code and Reset Password
 const resetPasswordWithTotp = async (req, res) => {
   try {
     const { email, token, newPassword } = req.body;
-    console.log("Password Reset Request for:", email);
-
     const user = await User.findOne({ email: email.toLowerCase().trim() });
 
     if (!user || !user.totpSecret) {
-      console.error("Reset Error: User not found or TOTP not set up");
       return res.status(400).json({ message: 'User not found or Authenticator not set up.' });
     }
 
-    // Use the new API async function to verify the token
-    const isValid = await verify({ 
-      secret: user.totpSecret, 
-      token: token 
-    });
-
-    if (!isValid) {
-      console.error("Reset Error: Invalid TOTP Code");
-      return res.status(400).json({ message: 'Invalid or expired Authenticator code.' });
-    }
+    const isValid = await verify({ secret: user.totpSecret, token: token });
+    if (!isValid) return res.status(400).json({ message: 'Invalid or expired Authenticator code.' });
 
     const salt = await bcrypt.genSalt(10);
     user.password_hash = await bcrypt.hash(newPassword, salt);
     await user.save();
-    
-    console.log("Password reset successful for:", email);
+
     res.status(200).json({ success: true, message: 'Password reset successful!' });
   } catch (error) {
-    console.error("Password Reset Error Details:", error);
     res.status(500).json({ message: 'Reset failed' });
   }
 };
 
 module.exports = { 
-  registerUser, 
-  loginUser, 
-  updateUserProfile,
-  generateTotp, 
-  resetPasswordWithTotp 
+  registerUser, loginUser, updateUserProfile, uploadProfilePicture, 
+  generateTotp, resetPasswordWithTotp, upload 
 };
