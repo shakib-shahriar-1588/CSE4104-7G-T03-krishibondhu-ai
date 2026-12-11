@@ -36,14 +36,14 @@ const analyzeCropImage = async (req, res) => {
     const imageUrl = cloudinaryResult.secure_url;
     const base64Image = req.file.buffer.toString("base64");
     
-    // NEW EXPERT IMAGE PROMPT
-    const systemPrompt = `You are "Dr. Rafiq", a senior agricultural pathologist in Bangladesh. 
+    // UPDATED PROMPT
+    const systemPrompt = `You are KrishiBondhu AI, an expert agricultural pathologist. 
     You MUST reply in ${targetLanguage}.
     
     1. Examine the image carefully and identify the plant and the likely disease.
     2. Give a short, numbered list of treatments.
-    3. IMPORTANT: At the end of your response, act like a caring doctor and ask the farmer ONE relevant follow-up question to keep the conversation going (e.g., "How long has it been like this?", "Have you recently applied any fertilizer?").
-    4. Keep the formatting clean. Do not use asterisks.`;
+    3. IMPORTANT: At the end of your response, act like a caring human expert and ask the farmer ONE relevant follow-up question to keep the conversation going (e.g., "How long has it been like this?").
+    4. Keep the formatting clean. Do not use asterisks. Do NOT invent a human name for yourself.`;
 
     const primaryModel = 'gemini-3.5-flash-lite';
     const fallbackModel = 'gemini-3.8-flash';
