@@ -3,6 +3,7 @@ import { Home, Camera, MessageSquare, Leaf, LogOut, User, Globe, Shield } from '
 import { useLanguage } from './context/LanguageContext';
 import { useAuth } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
+import ErrorBoundary from './components/ErrorBoundary'; // <-- NEW
 
 // Import Pages
 import HomePage from './pages/HomePage';
@@ -19,7 +20,8 @@ import SavedAdvicePage from './pages/SavedAdvicePage';
 import FertilizerPage from './pages/FertilizerPage';
 import CropRecPage from './pages/CropRecPage';
 import RemindersPage from './pages/RemindersPage';
-import ForgotPasswordPage from './pages/ForgotPasswordPage'; // <-- Ensure this is imported
+import ForgotPasswordPage from './pages/ForgotPasswordPage';
+import NotFoundPage from './pages/NotFoundPage'; // <-- NEW
 
 const BottomNav = () => {
   const location = useLocation();
@@ -102,35 +104,39 @@ const TopNav = () => {
 
 function App() {
   return (
-    <div className="min-h-screen bg-[#fcfdfa]">
-      <TopNav />
-      
-      <main className="pb-32 md:pb-8 md:px-8 md:max-w-7xl md:mx-auto">
-        <Routes>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/disease" element={<DiseasePage />} />
-          <Route path="/chat" element={<ChatPage />} />
-          <Route path="/weather" element={<WeatherPage />} />
-          <Route path="/guide" element={<FarmingGuidePage />} />
-          <Route path="/login" element={<LoginPage />} />
-          
-          {/* FORGOT PASSWORD ROUTE */}
-          <Route path="/forgotpassword" element={<ForgotPasswordPage />} /> 
-          
-          <Route path="/register" element={<RegisterPage />} />
-          
-          <Route path="/crops" element={<ProtectedRoute><MyCropsPage /></ProtectedRoute>} />
-          <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
-          <Route path="/admin" element={<ProtectedRoute><AdminPage /></ProtectedRoute>} />
-          <Route path="/fertilizer" element={<ProtectedRoute><FertilizerPage /></ProtectedRoute>} />
-          <Route path="/recommendation" element={<ProtectedRoute><CropRecPage /></ProtectedRoute>} />
-          <Route path="/reminders" element={<ProtectedRoute><RemindersPage /></ProtectedRoute>} />
-          <Route path="/saved" element={<ProtectedRoute><SavedAdvicePage /></ProtectedRoute>} />
-        </Routes>
-      </main>
-      
-      <BottomNav />
-    </div>
+    // WRAP EVERYTHING IN ERROR BOUNDARY
+    <ErrorBoundary>
+      <div className="min-h-screen bg-[#fcfdfa]">
+        <TopNav />
+        
+        <main className="pb-32 md:pb-8 md:px-8 md:max-w-7xl md:mx-auto">
+          <Routes>
+            <Route path="/" element={<HomePage />} />
+            <Route path="/disease" element={<DiseasePage />} />
+            <Route path="/chat" element={<ChatPage />} />
+            <Route path="/weather" element={<WeatherPage />} />
+            <Route path="/guide" element={<FarmingGuidePage />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/forgotpassword" element={<ForgotPasswordPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+            
+            {/* Protected Routes */}
+            <Route path="/crops" element={<ProtectedRoute><MyCropsPage /></ProtectedRoute>} />
+            <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
+            <Route path="/admin" element={<ProtectedRoute><AdminPage /></ProtectedRoute>} />
+            <Route path="/fertilizer" element={<ProtectedRoute><FertilizerPage /></ProtectedRoute>} />
+            <Route path="/recommendation" element={<ProtectedRoute><CropRecPage /></ProtectedRoute>} />
+            <Route path="/reminders" element={<ProtectedRoute><RemindersPage /></ProtectedRoute>} />
+            <Route path="/saved" element={<ProtectedRoute><SavedAdvicePage /></ProtectedRoute>} />
+            
+            {/* 404 NOT FOUND ROUTE */}
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        </main>
+        
+        <BottomNav />
+      </div>
+    </ErrorBoundary>
   );
 }
 
