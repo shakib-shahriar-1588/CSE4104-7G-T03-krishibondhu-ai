@@ -19,6 +19,16 @@ const analyzeCropImage = async (req, res) => {
     const lang = req.body.lang || 'bn';
     const targetLanguage = lang === 'bn' ? 'Bangla' : 'English';
 
+    // Get the chat history if it was sent
+    let history = [];
+    if (req.body.history) {
+      try {
+        history = JSON.parse(req.body.history);
+      } catch (e) {
+        console.error("Failed to parse history", e);
+      }
+    }
+
     const uploadFromBuffer = (req) => {
       return new Promise((resolve, reject) => {
         const cld_upload_stream = cloudinary.uploader.upload_stream(
@@ -36,14 +46,30 @@ const analyzeCropImage = async (req, res) => {
     const imageUrl = cloudinaryResult.secure_url;
     const base64Image = req.file.buffer.toString("base64");
     
-    // UPDATED PROMPT
     const systemPrompt = `You are KrishiBondhu AI, an expert agricultural pathologist. 
     You MUST reply in ${targetLanguage}.
     
     1. Examine the image carefully and identify the plant and the likely disease.
     2. Give a short, numbered list of treatments.
-    3. IMPORTANT: At the end of your response, act like a caring human expert and ask the farmer ONE relevant follow-up question to keep the conversation going (e.g., "How long has it been like this?").
+    3. IMPORTANT: At the end of your response, act like a caring human expert and ask the farmer ONE relevant follow-up question to keep the conversation going.
     4. Keep the formatting clean. Do not use asterisks. Do NOT invent a human name for yourself.`;
+
+    // Prepare the contents array with history
+    const contents = [];
+    if (history && Array.isArray(history)) {
+      history.forEach(msg => {
+        contents.push({ role: msg.role === 'user' ? 'user' : 'model', parts: msg.parts });
+      });
+    }
+    
+    // Add the image prompt
+    contents.push({
+      role: 'user',
+      parts: [
+        { text: "Please analyze this image of my plant." },
+        { inline_data: { mime_type: req.file.mimetype, data: base64Image } }
+      ]
+    });
 
     const primaryModel = 'gemini-3.5-flash-lite';
     const fallbackModel = 'gemini-3.8-flash';
@@ -56,12 +82,7 @@ const analyzeCropImage = async (req, res) => {
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
           body: JSON.stringify({
             system_instruction: { parts: [{ text: systemPrompt }] },
-            contents: [{
-              parts: [
-                { text: "Analyze this image." },
-                { inline_data: { mime_type: req.file.mimetype, data: base64Image } }
-              ]
-            }],
+            contents: contents,
           }),
         }
       );
