@@ -139,5 +139,5 @@ function App() {
     </ErrorBoundary>
   );
 }
-
+// Final frontend version
 export default App;
