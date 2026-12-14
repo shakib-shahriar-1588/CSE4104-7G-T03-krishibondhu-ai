@@ -30,7 +30,6 @@ const getConditionText = (code, lang) => {
   return map[code] || (lang === 'bn' ? 'আবহাওয়া' : 'Weather');
 };
 
-// ---------- Helper: WMO code → icon string (frontend expects "01d" style) ----------
 const getIconCode = (code) => {
   if ([0, 1].includes(code)) return '01d';
   if ([2, 3].includes(code)) return '03d';
@@ -42,7 +41,7 @@ const getIconCode = (code) => {
   return '03d';
 };
 
-// ---------- Helper: reverse geocode GPS → village, thana, district ----------
+// Reverse geocode GPS → village, thana, district
 const reverseGeocode = async (lat, lon, lang) => {
   try {
     const url = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&zoom=14&addressdetails=1`;
@@ -68,8 +67,8 @@ const reverseGeocode = async (lat, lon, lang) => {
   }
 };
 
-// ---------- Helper: geocode a city name via Open-Meteo ----------
-const geocodeCity = async (cityName, lang) => {
+// Geocode a city name via Open-Meteo
+const geocodeCity = async (cityName) => {
   try {
     const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(cityName.trim())}&count=1&language=en&countryCode=BD`;
     const res = await fetch(url);
@@ -85,7 +84,6 @@ const geocodeCity = async (cityName, lang) => {
   }
 };
 
-// ---------- Main weather handler ----------
 const getWeather = async (req, res) => {
   try {
     const { city, lat, lon, lang } = req.query;
@@ -96,10 +94,15 @@ const getWeather = async (req, res) => {
     if (lat && lon) {
       latitude = parseFloat(lat);
       longitude = parseFloat(lon);
+      if (!isFinite(latitude) || !isFinite(longitude) ||
+          latitude < -90 || latitude > 90 ||
+          longitude < -180 || longitude > 180) {
+        return res.status(400).json({ message: 'Invalid coordinates' });
+      }
       displayCity = await reverseGeocode(latitude, longitude, language);
       if (!displayCity) displayCity = `${latitude.toFixed(3)}, ${longitude.toFixed(3)}`;
     } else if (city) {
-      const geo = await geocodeCity(city, language);
+      const geo = await geocodeCity(city);
       if (!geo) return res.status(404).json({ message: 'City not found' });
       latitude = geo.latitude;
       longitude = geo.longitude;
@@ -108,19 +111,25 @@ const getWeather = async (req, res) => {
       return res.status(400).json({ message: 'Please provide a city or coordinates' });
     }
 
-    // Open-Meteo forecast (current + daily)
     const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&timezone=auto&forecast_days=6`;
 
     const weatherRes = await fetch(weatherUrl);
-    if (!weatherRes.ok) {
-      return res.status(500).json({ message: 'Failed to fetch weather' });
-    }
     const data = await weatherRes.json();
+
+    // --- NEW: Check for Open-Meteo error response ---
+    if (!weatherRes.ok || data.error) {
+      console.error('Open-Meteo error:', data.error || `HTTP ${weatherRes.status}`);
+      return res.status(502).json({ message: 'Weather service error', detail: data.error || weatherRes.status });
+    }
+
+    if (!data.current || !data.daily) {
+      console.error('Open-Meteo response missing current/daily', Object.keys(data));
+      return res.status(502).json({ message: 'Incomplete weather data' });
+    }
 
     const current = data.current;
     const currentCode = current.weather_code;
 
-    // Forecast: skip today (index 0), take next 5 days
     const daily = data.daily;
     const forecast = [];
     for (let i = 1; i < daily.time.length && forecast.length < 5; i++) {
@@ -145,14 +154,12 @@ const getWeather = async (req, res) => {
     };
 
     res.status(200).json({ success: true, weather: weatherResult });
-
   } catch (error) {
     console.error('Weather Error:', error);
     res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
-// ---------- Location search (villages, thanas, districts) ----------
 const searchLocations = async (req, res) => {
   try {
     const { query } = req.query;
