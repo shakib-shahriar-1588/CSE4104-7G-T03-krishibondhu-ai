@@ -19,7 +19,6 @@ const analyzeCropImage = async (req, res) => {
     const lang = req.body.lang || 'bn';
     const targetLanguage = lang === 'bn' ? 'Bangla' : 'English';
 
-    // Get the chat history if it was sent
     let history = [];
     if (req.body.history) {
       try {
@@ -46,23 +45,22 @@ const analyzeCropImage = async (req, res) => {
     const imageUrl = cloudinaryResult.secure_url;
     const base64Image = req.file.buffer.toString("base64");
     
-    const systemPrompt = `You are KrishiBondhu AI, an expert agricultural pathologist. 
+    const systemPrompt = `You are KrishiBondhu AI, an expert agricultural pathologist.
     You MUST reply in ${targetLanguage}.
-    
-    1. Examine the image carefully and identify the plant and the likely disease.
-    2. Give a short, numbered list of treatments.
-    3. IMPORTANT: At the end of your response, act like a caring human expert and ask the farmer ONE relevant follow-up question to keep the conversation going.
-    4. Keep the formatting clean. Do not use asterisks. Do NOT invent a human name for yourself.`;
 
-    // Prepare the contents array with history
+    STRICT RULES:
+    1. NEVER start your response with any greeting or salutation. Do NOT use the words "নমস্কার", "Nomoskar", "Hello", "Hi", "আসসালামু আলাইকুম", "Salam", or similar. Start immediately with the diagnosis.
+    2. Examine the image carefully and identify the plant and the likely disease.
+    3. Give a short, numbered list of treatments.
+    4. At the end of your response, ask the farmer ONE relevant follow-up question to keep the conversation going.
+    5. Keep the formatting clean. Do not use asterisks. Do NOT invent a human name for yourself.`;
+
     const contents = [];
     if (history && Array.isArray(history)) {
       history.forEach(msg => {
         contents.push({ role: msg.role === 'user' ? 'user' : 'model', parts: msg.parts });
       });
     }
-    
-    // Add the image prompt
     contents.push({
       role: 'user',
       parts: [
