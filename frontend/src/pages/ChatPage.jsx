@@ -160,6 +160,9 @@ const ChatPage = () => {
   };
 
   const handleSend = async (textToSend) => {
+    // 🛑 FIX: Prevent sending if already loading
+    if (loading) return;
+
     const messageText = textToSend || input;
     if (!messageText.trim() && !selectedImage) return;
 
@@ -194,7 +197,7 @@ const ChatPage = () => {
         formData.append('image', selectedImage);
         formData.append('lang', lang);
         
-        // FIX: Pass the last 6 messages as history to the image scanner
+        // Pass the last 6 messages as history to the image scanner
         const chatHistory = messages.slice(-6).map(msg => ({
           role: msg.sender === 'user' ? 'user' : 'model',
           parts: [{ text: msg.text }]
@@ -359,7 +362,17 @@ const ChatPage = () => {
             <input type="file" accept="image/*" ref={fileInputRef} onChange={handleImageChange} className="hidden" />
             <button onClick={() => fileInputRef.current.click()} className="bg-gray-100 text-gray-600 p-3 rounded-xl hover:bg-gray-200 transition"><Camera size={20} /></button>
             <button onClick={handleVoiceInput} className={`p-3 rounded-xl transition ${isListening ? 'bg-red-500 text-white animate-pulse' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}><Mic size={20} /></button>
-            <input type="text" value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleSend()} placeholder={isListening ? (lang === 'bn' ? 'শুনছি...' : 'Listening...') : (lang === 'bn' ? 'এখানে লিখুন...' : 'Type here...')} className="flex-1 bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-green-700" />
+            
+            <input 
+              type="text" 
+              value={input} 
+              onChange={(e) => setInput(e.target.value)} 
+              // 🛑 FIX: Prevent Enter key from firing if loading
+              onKeyDown={(e) => e.key === 'Enter' && !loading && handleSend()} 
+              placeholder={isListening ? (lang === 'bn' ? 'শুনছি...' : 'Listening...') : (lang === 'bn' ? 'এখানে লিখুন...' : 'Type here...')} 
+              className="flex-1 bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-green-700" 
+            />
+            
             <button onClick={() => handleSend()} disabled={loading || (!input.trim() && !selectedImage)} className="bg-green-700 text-white p-3 rounded-xl shadow-md disabled:bg-gray-400 transition"><Send size={20} /></button>
           </div>
         </div>
