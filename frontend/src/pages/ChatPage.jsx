@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { ArrowLeft, Send, Camera, X, MessageSquare, Plus, Loader2, Menu, Mic, ThumbsUp, ThumbsDown, Flag, Bookmark } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import imageCompression from 'browser-image-compression';
 import { useLanguage } from '../context/LanguageContext';
@@ -10,6 +10,8 @@ import api from '../api/axios';
 const ChatPage = () => {
   const { lang, toggleLang } = useLanguage();
   const { user } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
   
   const [messages, setMessages] = useState([]);
   const [sessions, setSessions] = useState([]);
@@ -25,19 +27,62 @@ const ChatPage = () => {
   
   const chatEndRef = useRef(null);
   const fileInputRef = useRef(null);
+  const hasSeeded = useRef(false);
 
   useEffect(() => {
-    if (user) {
-      fetchSessions();
-      const savedSessionId = localStorage.getItem('activeChatSessionId');
-      if (savedSessionId) {
-        loadChat(savedSessionId);
-      } else {
-        setMessages([{ sender: 'ai', text: lang === 'bn' ? 'হ্যালো! আমি কৃষিবন্ধু এআই। আপনার ফসলের যেকোনো সমস্যা বা প্রশ্ন আমাকে জানান।' : 'Hello! I am KrishiBondhu AI. Ask me any farming question.' }]);
+    if (hasSeeded.current) return;
+
+    const init = async () => {
+      // Seed chat with diagnosis from DiseasePage
+      if (location.state && location.state.diagnosis) {
+        hasSeeded.current = true;
+        const { diagnosis, imageUrl } = location.state;
+        navigate(location.pathname, { replace: true, state: null });
+
+        const seedMessages = [
+          { sender: 'user', text: lang === 'bn' ? "[ছবি আপলোড করা হয়েছে]" : "[Image uploaded]", image: imageUrl },
+          { sender: 'ai', text: diagnosis }
+        ];
+
+        if (user) {
+          try {
+            const titleText = (diagnosis || '').substring(0, 30) || 'রোগ শনাক্তকরণ';
+            const sessionRes = await api.post('/chat/session', { title: titleText });
+            const sid = sessionRes.data._id;
+            await api.post('/chat/message', { session_id: sid, sender: 'USER', content: seedMessages[0].text, image_url: imageUrl });
+            const aiRes = await api.post('/chat/message', { session_id: sid, sender: 'AI', content: diagnosis });
+            setCurrentSessionId(sid);
+            localStorage.setItem('activeChatSessionId', sid);
+            setMessages([
+              { sender: 'user', text: seedMessages[0].text, image: imageUrl },
+              { sender: 'ai', text: diagnosis, _id: aiRes.data._id }
+            ]);
+            fetchSessions();
+          } catch (err) {
+            console.error('Failed to seed chat:', err);
+            setMessages(seedMessages);
+          }
+        } else {
+          setMessages(seedMessages);
+        }
+        return;
       }
-    } else {
-      setMessages([{ sender: 'ai', text: lang === 'bn' ? 'হ্যালো! আমি কৃষিবন্ধু এআই।' : 'Hello! I am KrishiBondhu AI.' }]);
-    }
+
+      // Normal initialization
+      if (user) {
+        fetchSessions();
+        const savedSessionId = localStorage.getItem('activeChatSessionId');
+        if (savedSessionId) {
+          loadChat(savedSessionId);
+        } else {
+          setMessages([{ sender: 'ai', text: lang === 'bn' ? 'হ্যালো! আমি কৃষিবন্ধু এআই। আপনার ফসলের যেকোনো সমস্যা বা প্রশ্ন আমাকে জানান।' : 'Hello! I am KrishiBondhu AI. Ask me any farming question.' }]);
+        }
+      } else {
+        setMessages([{ sender: 'ai', text: lang === 'bn' ? 'হ্যালো! আমি কৃষিবন্ধু এআই।' : 'Hello! I am KrishiBondhu AI.' }]);
+      }
+    };
+
+    init();
   }, [user]);
 
   useEffect(() => {
@@ -160,7 +205,6 @@ const ChatPage = () => {
   };
 
   const handleSend = async (textToSend) => {
-    // 🛑 FIX: Prevent sending if already loading
     if (loading) return;
 
     const messageText = textToSend || input;
@@ -197,7 +241,6 @@ const ChatPage = () => {
         formData.append('image', selectedImage);
         formData.append('lang', lang);
         
-        // Pass the last 6 messages as history to the image scanner
         const chatHistory = messages.slice(-6).map(msg => ({
           role: msg.sender === 'user' ? 'user' : 'model',
           parts: [{ text: msg.text }]
@@ -367,7 +410,6 @@ const ChatPage = () => {
               type="text" 
               value={input} 
               onChange={(e) => setInput(e.target.value)} 
-              // 🛑 FIX: Prevent Enter key from firing if loading
               onKeyDown={(e) => e.key === 'Enter' && !loading && handleSend()} 
               placeholder={isListening ? (lang === 'bn' ? 'শুনছি...' : 'Listening...') : (lang === 'bn' ? 'এখানে লিখুন...' : 'Type here...')} 
               className="flex-1 bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-green-700" 

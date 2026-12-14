@@ -1,25 +1,31 @@
 import { useState, useRef, useEffect } from 'react';
 import { ArrowLeft, Camera, Image as ImageIcon, Bookmark, MessageSquare } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import { useLanguage } from '../context/LanguageContext';
 import api from '../api/axios';
 
 const DiseasePage = () => {
   const { lang, toggleLang } = useLanguage();
+  const navigate = useNavigate();
   const [imagePreview, setImagePreview] = useState(null);
   const [selectedImage, setSelectedImage] = useState(null);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
-  
   const cameraInputRef = useRef(null);
   const galleryInputRef = useRef(null);
 
-  useEffect(() => { return () => { if (imagePreview) URL.revokeObjectURL(imagePreview); }; }, [imagePreview]);
+  useEffect(() => {
+    return () => { if (imagePreview) URL.revokeObjectURL(imagePreview); };
+  }, [imagePreview]);
 
   const handleImageChange = (e) => {
     const file = e.target.files[0];
-    if (file) { setSelectedImage(file); setImagePreview(URL.createObjectURL(file)); setResult(null); }
+    if (file) {
+      setSelectedImage(file);
+      setImagePreview(URL.createObjectURL(file));
+      setResult(null);
+    }
   };
 
   const handleScan = async () => {
@@ -30,7 +36,10 @@ const DiseasePage = () => {
       formData.append('image', selectedImage);
       formData.append('lang', lang);
       const response = await api.post('/disease/scan', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
-      setTimeout(() => { setResult({ imageUrl: response.data.image_url, analysis: response.data.ai_analysis }); setLoading(false); }, 1000);
+      setTimeout(() => {
+        setResult({ imageUrl: response.data.image_url, analysis: response.data.ai_analysis });
+        setLoading(false);
+      }, 1000);
     } catch (error) {
       alert(lang === 'bn' ? 'ছবি বিশ্লেষণ করতে সমস্যা হয়েছে।' : 'Error analyzing image.');
       setLoading(false);
@@ -38,12 +47,18 @@ const DiseasePage = () => {
   };
 
   const handleSaveAdvice = async () => {
+    if (!result) return;
     try {
       await api.post('/saved', { content: result.analysis });
       alert(lang === 'bn' ? "পরামর্শটি সংরক্ষণ করা হয়েছে!" : "Advice saved successfully!");
     } catch (error) {
       alert(lang === 'bn' ? "সংরক্ষণ করা সম্ভব হয়নি।" : "Failed to save advice.");
     }
+  };
+
+  const handleAskAI = () => {
+    if (!result) return;
+    navigate('/chat', { state: { diagnosis: result.analysis, imageUrl: result.imageUrl } });
   };
 
   return (
@@ -101,9 +116,9 @@ const DiseasePage = () => {
             <button onClick={handleSaveAdvice} className="flex-1 bg-white border border-gray-300 text-gray-800 py-3 rounded-xl flex items-center justify-center gap-2 font-semibold shadow-sm hover:bg-gray-50 transition">
               <Bookmark size={18} className="text-green-700" /> {lang === 'bn' ? 'সংরক্ষণ' : 'Save'}
             </button>
-            <Link to="/chat" className="flex-1 bg-white border border-gray-300 text-gray-800 py-3 rounded-xl flex items-center justify-center gap-2 font-semibold shadow-sm hover:bg-gray-50 transition">
+            <button onClick={handleAskAI} className="flex-1 bg-white border border-gray-300 text-gray-800 py-3 rounded-xl flex items-center justify-center gap-2 font-semibold shadow-sm hover:bg-gray-50 transition">
               <MessageSquare size={18} className="text-green-700" /> {lang === 'bn' ? 'AI-কে বলুন' : 'Tell AI'}
-            </Link>
+            </button>
           </div>
           <button onClick={() => setResult(null)} className="w-full text-center text-gray-500 text-sm underline mt-2">{lang === 'bn' ? 'নতুন ছবি স্ক্যান করুন' : 'Scan new image'}</button>
         </div>
