@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { ArrowLeft, Camera, Image as ImageIcon, Bookmark, MessageSquare, Send, Loader2 } from 'lucide-react';
+import { ArrowLeft, Camera, Image as ImageIcon, Bookmark, MessageSquare, Send, Loader2, X } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import { useLanguage } from '../context/LanguageContext';
@@ -9,8 +9,8 @@ const DiseasePage = () => {
   const { lang, toggleLang } = useLanguage();
   const navigate = useNavigate();
 
-  const [imagePreview, setImagePreview] = useState(null);
-  const [selectedImage, setSelectedImage] = useState(null);
+  const [selectedImages, setSelectedImages] = useState([]);   // File[]
+  const [imagePreviews, setImagePreviews] = useState([]);     // string[] object URLs
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
 
@@ -23,38 +23,84 @@ const DiseasePage = () => {
   const galleryInputRef = useRef(null);
   const chatEndRef = useRef(null);
 
-  useEffect(() => {
-    return () => { if (imagePreview) URL.revokeObjectURL(imagePreview); };
-  }, [imagePreview]);
+  const MAX_IMAGES = 3;
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [chatMessages, chatLoading]);
 
-  const handleImageChange = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      setSelectedImage(file);
-      setImagePreview(URL.createObjectURL(file));
-      setResult(null);
-      setChatMessages([]);
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      imagePreviews.forEach((u) => URL.revokeObjectURL(u));
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const addFiles = (fileList) => {
+    const files = Array.from(fileList).filter((f) => f.type.startsWith('image/'));
+    if (!files.length) return;
+
+    const remaining = MAX_IMAGES - selectedImages.length;
+    if (remaining <= 0) {
+      alert(lang === 'bn' ? 'সর্বোচ্চ ৩টি ছবি যোগ করা যাবে।' : 'Maximum 3 images allowed.');
+      return;
     }
+
+    const toAdd = files.slice(0, remaining);
+    if (files.length > remaining) {
+      alert(lang === 'bn' ? 'সর্বোচ্চ ৩টি ছবি যোগ করা যাবে।' : 'Maximum 3 images allowed.');
+    }
+
+    const newPreviews = toAdd.map((f) => URL.createObjectURL(f));
+    setSelectedImages((prev) => [...prev, ...toAdd]);
+    setImagePreviews((prev) => [...prev, ...newPreviews]);
+  };
+
+  const handleCameraChange = (e) => {
+    addFiles(e.target.files);
+    e.target.value = '';
+  };
+
+  const handleGalleryChange = (e) => {
+    addFiles(e.target.files);
+    e.target.value = '';
+  };
+
+  const removeImage = (index) => {
+    const url = imagePreviews[index];
+    if (url) URL.revokeObjectURL(url);
+    setSelectedImages((prev) => prev.filter((_, i) => i !== index));
+    setImagePreviews((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const clearAllImages = () => {
+    imagePreviews.forEach((u) => URL.revokeObjectURL(u));
+    setSelectedImages([]);
+    setImagePreviews([]);
+    if (cameraInputRef.current) cameraInputRef.current.value = '';
+    if (galleryInputRef.current) galleryInputRef.current.value = '';
   };
 
   const handleScan = async () => {
-    if (!selectedImage) return;
+    if (!selectedImages.length) return;
     setLoading(true);
     setChatMessages([]);
     try {
       const formData = new FormData();
-      formData.append('image', selectedImage);
+      selectedImages.forEach((file) => formData.append('images', file));
       formData.append('lang', lang);
+
       const response = await api.post('/disease/scan', formData, {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
+
+      const urls = response.data.image_urls || [response.data.image_url];
+
       setTimeout(() => {
-        setResult({ imageUrl: response.data.image_url, analysis: response.data.ai_analysis });
+        setResult({ images: urls, analysis: response.data.ai_analysis });
         setLoading(false);
+        clearAllImages();
       }, 1000);
     } catch (error) {
       alert(lang === 'bn' ? 'ছবি বিশ্লেষণ করতে সমস্যা হয়েছে।' : 'Error analyzing image.');
@@ -66,52 +112,59 @@ const DiseasePage = () => {
     if (!result) return;
     try {
       await api.post('/saved', { content: result.analysis });
-      alert(lang === 'bn' ? "পরামর্শটি সংরক্ষণ করা হয়েছে!" : "Advice saved successfully!");
+      alert(lang === 'bn' ? 'পরামর্শটি সংরক্ষণ করা হয়েছে!' : 'Advice saved successfully!');
     } catch (error) {
-      alert(lang === 'bn' ? "সংরক্ষণ করা সম্ভব হয়নি।" : "Failed to save advice.");
+      alert(lang === 'bn' ? 'সংরক্ষণ করা সম্ভব হয়নি।' : 'Failed to save advice.');
     }
   };
 
   const handleAskAI = () => {
     if (!result) return;
-    navigate('/chat', { state: { diagnosis: result.analysis, imageUrl: result.imageUrl } });
+    navigate('/chat', {
+      state: { diagnosis: result.analysis, imageUrl: result.images[0] }
+    });
   };
 
-  // 🔥 INLINE CHAT WITH DIAGNOSIS CONTEXT
+  const handleNewScan = () => {
+    clearAllImages();
+    setResult(null);
+    setChatMessages([]);
+    setChatInput('');
+  };
+
+  // Inline chat with diagnosis context
   const handleInlineChatSend = async (e) => {
     e.preventDefault();
     const text = chatInput.trim();
     if (!text || chatLoading || !result) return;
 
     setChatInput('');
-    setChatMessages(prev => [...prev, { sender: 'user', text }]);
+    setChatMessages((prev) => [...prev, { sender: 'user', text }]);
     setChatLoading(true);
 
     try {
       const baseHistory = [
-        { role: 'user', parts: [{ text: 'Please analyze this image of my plant.' }] },
+        { role: 'user', parts: [{ text: 'Please analyze these images of my plant.' }] },
         { role: 'model', parts: [{ text: result.analysis }] }
       ];
 
-      const previousChat = chatMessages.map(m => ({
+      const previousChat = chatMessages.map((m) => ({
         role: m.sender === 'user' ? 'user' : 'model',
         parts: [{ text: m.text }]
       }));
 
-      const history = [...baseHistory, ...previousChat];
-
       const response = await api.post('/ai/chat', {
         message: text,
-        history,
+        history: [...baseHistory, ...previousChat],
         lang
       });
 
-      setChatMessages(prev => [...prev, { sender: 'ai', text: response.data.reply }]);
+      setChatMessages((prev) => [...prev, { sender: 'ai', text: response.data.reply }]);
     } catch (error) {
-      setChatMessages(prev => [...prev, {
-        sender: 'ai',
-        text: lang === 'bn' ? 'দুঃখিত, একটি সমস্যা হয়েছে।' : 'Sorry, an error occurred.'
-      }]);
+      setChatMessages((prev) => [
+        ...prev,
+        { sender: 'ai', text: lang === 'bn' ? 'দুঃখিত, একটি সমস্যা হয়েছে।' : 'Sorry, an error occurred.' }
+      ]);
     } finally {
       setChatLoading(false);
     }
@@ -136,26 +189,73 @@ const DiseasePage = () => {
 
       {!result && !loading && (
         <div className="animate-fade-in">
-          <input type="file" accept="image/*" capture="environment" ref={cameraInputRef} onChange={handleImageChange} className="hidden" />
-          <input type="file" accept="image/*" ref={galleryInputRef} onChange={handleImageChange} className="hidden" />
+          <input
+            type="file"
+            accept="image/*"
+            capture="environment"
+            ref={cameraInputRef}
+            onChange={handleCameraChange}
+            className="hidden"
+          />
+          <input
+            type="file"
+            accept="image/*"
+            multiple
+            ref={galleryInputRef}
+            onChange={handleGalleryChange}
+            className="hidden"
+          />
 
-          <button onClick={() => cameraInputRef.current.click()} className="w-full bg-[#1b5e20] text-white p-6 rounded-3xl mb-4 flex items-center gap-4 shadow-md hover:bg-green-800 transition">
-            <div className="bg-white/20 p-3 rounded-full"><Camera size={32} className="text-yellow-300" /></div>
+          <button
+            onClick={() => cameraInputRef.current.click()}
+            className="w-full bg-[#1b5e20] text-white p-6 rounded-3xl mb-4 flex items-center gap-4 shadow-md hover:bg-green-800 transition"
+          >
+            <div className="bg-white/20 p-3 rounded-full">
+              <Camera size={32} className="text-yellow-300" />
+            </div>
             <div className="text-left">
               <h2 className="text-2xl font-bold">{lang === 'bn' ? 'ছবি তুলুন' : 'Take Photo'}</h2>
               <p className="text-sm text-gray-200 mt-1">{lang === 'bn' ? 'ক্যামেরা চালু হবে' : 'Camera will open'}</p>
             </div>
           </button>
 
-          <button onClick={() => galleryInputRef.current.click()} className="w-full bg-white border border-gray-300 text-gray-800 p-4 rounded-2xl mb-6 flex items-center justify-center gap-2 font-semibold shadow-sm hover:bg-gray-50 transition">
+          <button
+            onClick={() => galleryInputRef.current.click()}
+            className="w-full bg-white border border-gray-300 text-gray-800 p-4 rounded-2xl mb-4 flex items-center justify-center gap-2 font-semibold shadow-sm hover:bg-gray-50 transition"
+          >
             <ImageIcon size={20} className="text-green-700" />
-            {lang === 'bn' ? 'গ্যালারি থেকে নিন' : 'Select from Gallery'}
+            {lang === 'bn' ? 'গ্যালারি থেকে নিন (সর্বোচ্চ ৩টি)' : 'Select from Gallery (max 3)'}
           </button>
 
-          {imagePreview && (
+          {imagePreviews.length > 0 && (
             <div className="mb-6 bg-white p-4 rounded-2xl border border-gray-200 shadow-sm">
-              <img src={imagePreview} alt="Selected" className="w-full h-48 object-cover rounded-xl mb-4" />
-              <button onClick={handleScan} className="w-full bg-green-700 text-white font-bold py-3 rounded-xl hover:bg-green-800 transition">
+              <p className="text-xs text-gray-500 mb-2">
+                {lang === 'bn'
+                  ? `নির্বাচিত ছবি (${imagePreviews.length}/${MAX_IMAGES})`
+                  : `Selected images (${imagePreviews.length}/${MAX_IMAGES})`}
+              </p>
+              <div className="grid grid-cols-3 gap-2 mb-4">
+                {imagePreviews.map((src, i) => (
+                  <div key={i} className="relative">
+                    <img
+                      src={src}
+                      alt={`Selected ${i + 1}`}
+                      className="w-full h-24 object-cover rounded-xl border border-gray-200"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removeImage(i)}
+                      className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-1 shadow-md"
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <button
+                onClick={handleScan}
+                className="w-full bg-green-700 text-white font-bold py-3 rounded-xl hover:bg-green-800 transition"
+              >
                 {lang === 'bn' ? 'রোগ বিশ্লেষণ শুরু করুন' : 'Start Analysis'}
               </button>
             </div>
@@ -174,11 +274,22 @@ const DiseasePage = () => {
 
       {result && !loading && (
         <div className="animate-fade-in pb-10">
-          <div className="w-full h-56 bg-[#e8f5e9] rounded-2xl mb-4 overflow-hidden">
-            {result.imageUrl
-              ? <img src={result.imageUrl} alt="Scanned" className="w-full h-full object-cover" />
-              : <div className="w-full h-full flex items-center justify-center text-gray-500">Image not available</div>}
-          </div>
+          {result.images.length === 1 ? (
+            <div className="w-full h-56 bg-[#e8f5e9] rounded-2xl mb-4 overflow-hidden">
+              <img src={result.images[0]} alt="Scanned" className="w-full h-full object-cover" />
+            </div>
+          ) : (
+            <div className="grid grid-cols-3 gap-2 mb-4">
+              {result.images.map((url, i) => (
+                <img
+                  key={i}
+                  src={url}
+                  alt={`Scanned ${i + 1}`}
+                  className="w-full h-24 object-cover rounded-xl border border-gray-200"
+                />
+              ))}
+            </div>
+          )}
 
           <div className="bg-white border border-gray-200 p-5 rounded-2xl mb-6 shadow-sm">
             <h3 className="text-lg font-bold text-gray-800 mb-3 border-b pb-2">
@@ -189,7 +300,7 @@ const DiseasePage = () => {
             </div>
           </div>
 
-          {/* 🔥 INLINE CHAT SECTION */}
+          {/* Inline chat */}
           <div className="bg-white border border-gray-200 p-5 rounded-2xl mb-6 shadow-sm">
             <h3 className="text-lg font-bold text-gray-800 mb-3 flex items-center gap-2">
               <MessageSquare size={18} className="text-green-700" />
@@ -207,11 +318,13 @@ const DiseasePage = () => {
 
               {chatMessages.map((m, i) => (
                 <div key={i} className={`flex ${m.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
-                  <div className={`max-w-[85%] p-3 rounded-2xl text-sm ${
-                    m.sender === 'user'
-                      ? 'bg-[#1b5e20] text-white rounded-tr-none'
-                      : 'bg-gray-50 border border-gray-200 text-gray-800 rounded-tl-none'
-                  }`}>
+                  <div
+                    className={`max-w-[85%] p-3 rounded-2xl text-sm ${
+                      m.sender === 'user'
+                        ? 'bg-[#1b5e20] text-white rounded-tr-none'
+                        : 'bg-gray-50 border border-gray-200 text-gray-800 rounded-tl-none'
+                    }`}
+                  >
                     <ReactMarkdown>{m.text}</ReactMarkdown>
                   </div>
                 </div>
@@ -247,17 +360,26 @@ const DiseasePage = () => {
           </div>
 
           <div className="flex gap-3 mb-6">
-            <button onClick={handleSaveAdvice} className="flex-1 bg-white border border-gray-300 text-gray-800 py-3 rounded-xl flex items-center justify-center gap-2 font-semibold shadow-sm hover:bg-gray-50 transition">
+            <button
+              onClick={handleSaveAdvice}
+              className="flex-1 bg-white border border-gray-300 text-gray-800 py-3 rounded-xl flex items-center justify-center gap-2 font-semibold shadow-sm hover:bg-gray-50 transition"
+            >
               <Bookmark size={18} className="text-green-700" />
               {lang === 'bn' ? 'সংরক্ষণ' : 'Save'}
             </button>
-            <button onClick={handleAskAI} className="flex-1 bg-white border border-gray-300 text-gray-800 py-3 rounded-xl flex items-center justify-center gap-2 font-semibold shadow-sm hover:bg-gray-50 transition">
+            <button
+              onClick={handleAskAI}
+              className="flex-1 bg-white border border-gray-300 text-gray-800 py-3 rounded-xl flex items-center justify-center gap-2 font-semibold shadow-sm hover:bg-gray-50 transition"
+            >
               <MessageSquare size={18} className="text-green-700" />
               {lang === 'bn' ? 'পূর্ণ চ্যাটে যান' : 'Open Full Chat'}
             </button>
           </div>
 
-          <button onClick={() => { setResult(null); setChatMessages([]); }} className="w-full text-center text-gray-500 text-sm underline mt-2">
+          <button
+            onClick={handleNewScan}
+            className="w-full text-center text-gray-500 text-sm underline mt-2"
+          >
             {lang === 'bn' ? 'নতুন ছবি স্ক্যান করুন' : 'Scan new image'}
           </button>
         </div>
