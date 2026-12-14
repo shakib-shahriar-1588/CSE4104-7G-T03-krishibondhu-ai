@@ -41,13 +41,15 @@ const getIconCode = (code) => {
   return '03d';
 };
 
+const USER_AGENT = 'KrishiBondhuAI/1.0 (https://krishibondhu.example.com; farming weather app)';
+
 // Reverse geocode GPS → village, thana, district
 const reverseGeocode = async (lat, lon, lang) => {
   try {
     const url = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&zoom=14&addressdetails=1`;
     const res = await fetch(url, {
       headers: {
-        'User-Agent': 'KrishiBondhuAI/1.0 (farming weather app)',
+        'User-Agent': USER_AGENT,
         'Accept-Language': lang === 'bn' ? 'bn' : 'en'
       }
     });
@@ -71,7 +73,9 @@ const reverseGeocode = async (lat, lon, lang) => {
 const geocodeCity = async (cityName) => {
   try {
     const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(cityName.trim())}&count=1&language=en&countryCode=BD`;
-    const res = await fetch(url);
+    const res = await fetch(url, {
+      headers: { 'User-Agent': USER_AGENT }
+    });
     if (!res.ok) return null;
     const data = await res.json();
     if (!data.results || !data.results.length) return null;
@@ -95,7 +99,6 @@ const getWeather = async (req, res) => {
       latitude = parseFloat(lat);
       longitude = parseFloat(lon);
 
-      // --- NEW: Hard validation before calling Open-Meteo ---
       if (!isFinite(latitude) || !isFinite(longitude) ||
           latitude < -90 || latitude > 90 ||
           longitude < -180 || longitude > 180) {
@@ -115,12 +118,15 @@ const getWeather = async (req, res) => {
       return res.status(400).json({ message: 'Please provide a city or coordinates' });
     }
 
-    const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&timezone=auto&forecast_days=6`;
+    // FIX: User-Agent header + no forecast_days (use default 7)
+    const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&timezone=auto`;
 
-    const weatherRes = await fetch(weatherUrl);
+    const weatherRes = await fetch(weatherUrl, {
+      headers: { 'User-Agent': USER_AGENT }
+    });
+
     const data = await weatherRes.json();
 
-    // --- NEW: Check for Open-Meteo error response and log the exact reason ---
     if (!weatherRes.ok || data.error) {
       console.error('Open-Meteo API error:', {
         status: weatherRes.status,
@@ -179,7 +185,9 @@ const searchLocations = async (req, res) => {
     }
 
     const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query.trim())}&count=10&language=en&countryCode=BD`;
-    const response = await fetch(url);
+    const response = await fetch(url, {
+      headers: { 'User-Agent': USER_AGENT }
+    });
     if (!response.ok) return res.status(200).json({ success: true, results: [] });
 
     const data = await response.json();
