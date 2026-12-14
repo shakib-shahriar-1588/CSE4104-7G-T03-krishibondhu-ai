@@ -1,8 +1,11 @@
 const express = require('express');
 const router = express.Router();
-const { getWeather } = require('../controllers/weatherController');
+const { getWeather, searchLocations } = require('../controllers/weatherController');
 
-// Route: /api/weather?city=Dhaka
+// Dynamic search for villages / thanas / districts
+router.get('/search', searchLocations);
+
+// Get weather by city or lat/lon
 router.get('/', getWeather);
 
 module.exports = router;

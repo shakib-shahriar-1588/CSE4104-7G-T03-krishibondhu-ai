@@ -21,13 +21,13 @@ const getWeather = async (req, res) => {
     const forecastRes = await fetch(forecastUrl);
     const forecastData = await forecastRes.json();
 
+    // Group forecast by day to get accurate Max/Min temps
     const dailyData = {};
-    // Get today's date in YYYY-MM-DD format to skip it
-    const todayDate = new Date().toISOString().split('T')[0]; 
+    const todayDate = new Date().toISOString().split('T')[0];
 
     forecastData.list.forEach(item => {
-      const date = item.dt_txt.split(' ')[0]; // Extract YYYY-MM-DD
-      const time = item.dt_txt.split(' ')[1]; // Extract HH:MM:SS
+      const date = item.dt_txt.split(' ')[0];
+      const time = item.dt_txt.split(' ')[1];
 
       // Skip today's entries so the forecast starts from tomorrow
       if (date === todayDate) return;
@@ -55,7 +55,7 @@ const getWeather = async (req, res) => {
     const dailyForecast = Object.keys(dailyData).map(date => ({
       date: date,
       ...dailyData[date]
-    })).slice(0, 5); // This will now strictly be tomorrow + 4 days
+    })).slice(0, 5);
 
     const weatherData = {
       city: currentData.name,
@@ -75,4 +75,36 @@ const getWeather = async (req, res) => {
   }
 };
 
-module.exports = { getWeather };
+// NEW: Dynamic location search (villages, thanas, districts) via OWM geocoding
+const searchLocations = async (req, res) => {
+  try {
+    const { query } = req.query;
+    if (!query || query.trim().length < 2) {
+      return res.status(200).json({ success: true, results: [] });
+    }
+
+    const url = `https://api.openweathermap.org/geo/1.0/direct?q=${encodeURIComponent(
+      query.trim()
+    )},BD&limit=10&appid=${process.env.WEATHER_API_KEY}`;
+    const response = await fetch(url);
+
+    if (!response.ok) {
+      return res.status(200).json({ success: true, results: [] });
+    }
+
+    const data = await response.json();
+    const results = data.map(item => ({
+      name: item.name,
+      state: item.state || '',
+      lat: item.lat,
+      lon: item.lon,
+    }));
+
+    res.status(200).json({ success: true, results });
+  } catch (error) {
+    console.error('Geocoding search error:', error);
+    res.status(500).json({ message: 'Search failed' });
+  }
+};
+
+module.exports = { getWeather, searchLocations };
