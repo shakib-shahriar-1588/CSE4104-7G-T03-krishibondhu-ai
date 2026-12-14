@@ -36,9 +36,7 @@ const HomePage = () => {
     <div className="p-4 md:p-8 max-w-6xl mx-auto">
       <div className="flex justify-between items-center mb-4 md:hidden">
         <div className="text-green-700"><Leaf size={28} /></div>
-        <button onClick={toggleLang} className="bg-green-700 text-white px-3 py-1.5 rounded-lg text-sm font-semibold">
-          {lang === 'bn' ? 'English' : 'বাংলা'}
-        </button>
+        <button onClick={toggleLang} className="bg-green-700 text-white px-3 py-1.5 rounded-lg text-sm font-semibold">{lang === 'bn' ? 'English' : 'বাংলা'}</button>
       </div>
 
       <h1 className="text-2xl md:text-3xl font-bold text-gray-800 mb-5 md:mb-6">
@@ -58,7 +56,7 @@ const HomePage = () => {
           <MessageSquare size={24} className="text-green-700 mb-2 md:w-7 md:h-7" />
           <div><h3 className="text-[15px] md:text-lg font-bold text-gray-800 leading-tight">{lang === 'bn' ? 'AI-কে জিজ্ঞাসা' : 'Ask AI'}</h3></div>
         </Link>
-
+        
         <Link to="/weather" className="bg-white p-3 md:p-4 rounded-2xl shadow-sm border border-gray-100 flex flex-col justify-between min-h-[110px] md:min-h-[130px] hover:shadow-md transition">
           <Cloud size={24} className="text-green-700 mb-2 md:w-7 md:h-7" />
           <div>
@@ -101,25 +99,7 @@ const HomePage = () => {
       <button onClick={handleHelp} className="w-full bg-green-700 text-white font-semibold py-3.5 md:py-4 rounded-2xl flex items-center justify-center gap-2 shadow-md hover:bg-green-800 transition text-sm md:text-base">
         <Phone size={18} className="md:w-5 md:h-5" /> {lang === 'bn' ? 'সাহায্য ও হেল্পলাইন (কল করুন)' : 'Help & Helpline (Call)'}
       </button>
-
-      {/* FOOTER */}
-      <footer className="mt-10 md:mt-14 pt-6 border-t border-gray-200 text-center text-gray-500 text-xs md:text-sm space-y-1 pb-6 md:pb-0">
-        <p className="font-semibold text-gray-600">
-          © 2026 KrishiBondhu AI 
-        </p>
-        {/* <p>
-          {lang === 'bn'
-            ? 'টিম CSE4104-7G-T03 — শাকিব শাহরিয়ার · সামিয়া রহমান · তনুশ্রী মিস্ত্রী'
-            : 'Team CSE4104-7G-T03 — Shakib Shahriar · Samia Rahman · Tanusree Mistry'}
-        </p> */}
-        <p className="italic text-gray-400 max-w-md mx-auto">
-          {lang === 'bn'
-            ? 'এআই-এর পরামর্শ প্রাথমিক — বড় সিদ্ধান্তের আগে আপনার উপজেলা কৃষি অফিসারের সাথে যাচাই করুন।'
-            : 'AI advice is preliminary — confirm with your Upazila Agriculture Officer before big decisions.'}
-        </p>
-      </footer>
     </div>
   );
 };
-
 export default HomePage;
