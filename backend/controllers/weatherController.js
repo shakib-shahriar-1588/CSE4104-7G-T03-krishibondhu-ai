@@ -1,4 +1,12 @@
-// ---------- Helper: WMO code → condition text ----------
+// ============================================================
+// KrishiBondhu AI — Weather Controller (multi-provider)
+// Provider cascade: Open-Meteo → OpenWeatherMap → wttr.in
+// + in-memory caching to stay well within free limits
+// ============================================================
+
+const USER_AGENT = 'KrishiBondhuAI/1.0 (farming weather app)';
+
+// ---------- WMO code → condition text ----------
 const getConditionText = (code, lang) => {
   const en = {
     0: 'Clear sky', 1: 'Mainly clear', 2: 'Partly cloudy', 3: 'Overcast',
@@ -41,10 +49,47 @@ const getIconCode = (code) => {
   return '03d';
 };
 
-const USER_AGENT = 'KrishiBondhuAI/1.0 (https://krishibondhu.example.com; farming weather app)';
+// wttr.in weather code → WMO code mapping
+const WTTR_TO_WMO = {
+  113: 0, 116: 2, 119: 3, 122: 3, 143: 45,
+  176: 80, 179: 71, 182: 66, 185: 56, 200: 95,
+  227: 71, 230: 75, 248: 45, 260: 48,
+  263: 51, 266: 51, 281: 56, 284: 57,
+  293: 61, 296: 61, 299: 63, 302: 63, 305: 65, 308: 65,
+  311: 66, 314: 67, 317: 66, 320: 67,
+  323: 71, 326: 71, 329: 73, 332: 73, 335: 75, 338: 75, 350: 77,
+  353: 80, 356: 81, 359: 82, 362: 85, 365: 86, 368: 85, 371: 86,
+  374: 77, 377: 77,
+  386: 95, 389: 95, 392: 95, 395: 95
+};
+const wttrToWmo = (code) => WTTR_TO_WMO[code] ?? 3;
 
-// Reverse geocode GPS → village, thana, district
+// ---------- Simple in-memory cache ----------
+const weatherCache = new Map();
+const geoCache = new Map();
+const CACHE_TTL_MS = 10 * 60 * 1000;      // 10 min for weather
+const GEO_CACHE_TTL_MS = 60 * 60 * 1000;   // 1 hour for geocoding
+
+const cacheGet = (map, key) => {
+  const entry = map.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) { map.delete(key); return null; }
+  return entry.data;
+};
+const cacheSet = (map, key, data, ttl) => {
+  map.set(key, { data, expiresAt: Date.now() + ttl });
+  if (map.size > 500) {
+    const firstKey = map.keys().next().value;
+    map.delete(firstKey);
+  }
+};
+
+// ---------- Reverse geocode: GPS → village, thana, district ----------
 const reverseGeocode = async (lat, lon, lang) => {
+  const cacheKey = `rev:${lat.toFixed(3)},${lon.toFixed(3)},${lang}`;
+  const cached = cacheGet(geoCache, cacheKey);
+  if (cached) return cached;
+
   try {
     const url = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&zoom=14&addressdetails=1`;
     const res = await fetch(url, {
@@ -62,32 +107,227 @@ const reverseGeocode = async (lat, lon, lang) => {
       a.state_district || a.state
     ].filter(Boolean);
     const unique = [...new Set(parts)];
-    return unique.length ? unique.join(', ') : null;
+    const name = unique.length ? unique.join(', ') : null;
+    if (name) cacheSet(geoCache, cacheKey, name, GEO_CACHE_TTL_MS);
+    return name;
   } catch (e) {
     console.error('Reverse geocode failed:', e.message);
     return null;
   }
 };
 
-// Geocode a city name via Open-Meteo
+// ---------- Geocode a city name: Open-Meteo → Nominatim fallback ----------
 const geocodeCity = async (cityName) => {
+  const q = cityName.trim();
+  const cacheKey = `geo:${q.toLowerCase()}`;
+  const cached = cacheGet(geoCache, cacheKey);
+  if (cached) return cached;
+
+  // Try Open-Meteo geocoding
   try {
-    const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(cityName.trim())}&count=1&language=en&countryCode=BD`;
-    const res = await fetch(url, {
-      headers: { 'User-Agent': USER_AGENT }
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (!data.results || !data.results.length) return null;
-    const r = data.results[0];
-    const displayName = r.admin1 ? `${r.name}, ${r.admin1}` : r.name;
-    return { latitude: r.latitude, longitude: r.longitude, displayName };
+    const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=1&language=en&countryCode=BD`;
+    const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT } });
+    if (res.ok) {
+      const data = await res.json();
+      if (data.results && data.results.length) {
+        const r = data.results[0];
+        const result = {
+          latitude: r.latitude,
+          longitude: r.longitude,
+          displayName: r.admin1 ? `${r.name}, ${r.admin1}` : r.name
+        };
+        cacheSet(geoCache, cacheKey, result, GEO_CACHE_TTL_MS);
+        return result;
+      }
+    }
   } catch (e) {
-    console.error('Geocode city failed:', e.message);
-    return null;
+    console.warn('Open-Meteo geocode failed:', e.message);
   }
+
+  // Fallback: Nominatim search
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&countrycodes=bd&limit=1&addressdetails=1`;
+    const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT } });
+    if (res.ok) {
+      const data = await res.json();
+      if (data && data.length) {
+        const r = data[0];
+        const a = r.address || {};
+        const name = r.name || (r.display_name ? r.display_name.split(',')[0] : q);
+        const state = a.state || a.county || '';
+        const result = {
+          latitude: parseFloat(r.lat),
+          longitude: parseFloat(r.lon),
+          displayName: state ? `${name}, ${state}` : name
+        };
+        cacheSet(geoCache, cacheKey, result, GEO_CACHE_TTL_MS);
+        return result;
+      }
+    }
+  } catch (e) {
+    console.error('Nominatim geocode failed:', e.message);
+  }
+
+  return null;
 };
 
+// ============================================================
+// PROVIDER 1: Open-Meteo (primary, 11km, 5-day)
+// ============================================================
+const fetchOpenMeteo = async (lat, lon, lang, displayCity) => {
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&timezone=auto&forecast_days=6`;
+
+  const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT } });
+  const data = await res.json();
+
+  if (!res.ok || data.error) {
+    throw new Error(`Open-Meteo HTTP ${res.status}: ${data.reason || 'unknown'}`);
+  }
+  if (!data.current || !data.daily) {
+    throw new Error('Open-Meteo incomplete response');
+  }
+
+  const current = data.current;
+  const currentCode = current.weather_code;
+  const daily = data.daily;
+
+  const forecast = [];
+  for (let i = 1; i < daily.time.length && forecast.length < 5; i++) {
+    forecast.push({
+      date: daily.time[i],
+      temp_max: daily.temperature_2m_max[i],
+      temp_min: daily.temperature_2m_min[i],
+      condition: getConditionText(daily.weather_code[i], lang),
+      icon: getIconCode(daily.weather_code[i]),
+      pop: daily.precipitation_probability_max[i] || 0
+    });
+  }
+
+  return {
+    city: displayCity,
+    temperature: current.temperature_2m,
+    feels_like: current.apparent_temperature,
+    humidity: current.relative_humidity_2m,
+    condition: getConditionText(currentCode, lang),
+    icon: getIconCode(currentCode),
+    forecast
+  };
+};
+
+// ============================================================
+// PROVIDER 2: OpenWeatherMap (used only if WEATHER_API_KEY exists)
+// ============================================================
+const fetchOWM = async (lat, lon, lang, displayCity) => {
+  const key = process.env.WEATHER_API_KEY;
+  if (!key) throw new Error('No WEATHER_API_KEY configured');
+
+  const langParam = lang === 'bn' ? 'bn' : 'en';
+  const currentUrl = `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${key}&units=metric&lang=${langParam}`;
+  const forecastUrl = `https://api.openweathermap.org/data/2.5/forecast?lat=${lat}&lon=${lon}&appid=${key}&units=metric&lang=${langParam}`;
+
+  const [curRes, fcRes] = await Promise.all([fetch(currentUrl), fetch(forecastUrl)]);
+  if (!curRes.ok || !fcRes.ok) {
+    throw new Error(`OWM HTTP ${curRes.status}/${fcRes.status}`);
+  }
+
+  const cur = await curRes.json();
+  const fc = await fcRes.json();
+
+  const todayStr = new Date().toISOString().split('T')[0];
+  const daily = {};
+
+  (fc.list || []).forEach(item => {
+    const date = item.dt_txt.split(' ')[0];
+    const time = item.dt_txt.split(' ')[1];
+    if (date === todayStr) return;
+
+    if (!daily[date]) {
+      daily[date] = {
+        temp_max: -Infinity,
+        temp_min: Infinity,
+        condition: item.weather[0].description,
+        icon: item.weather[0].icon,
+        pop: item.pop * 100
+      };
+    }
+    if (item.main.temp_max > daily[date].temp_max) daily[date].temp_max = item.main.temp_max;
+    if (item.main.temp_min < daily[date].temp_min) daily[date].temp_min = item.main.temp_min;
+
+    if (time === '12:00:00') {
+      daily[date].condition = item.weather[0].description;
+      daily[date].icon = item.weather[0].icon;
+      daily[date].pop = item.pop * 100;
+    }
+  });
+
+  const forecast = Object.keys(daily).slice(0, 5).map(date => ({
+    date,
+    ...daily[date]
+  }));
+
+  return {
+    city: displayCity,
+    temperature: cur.main.temp,
+    feels_like: cur.main.feels_like,
+    humidity: cur.main.humidity,
+    condition: cur.weather[0].description,
+    icon: cur.weather[0].icon,
+    forecast
+  };
+};
+
+// ============================================================
+// PROVIDER 3: wttr.in (final fallback — no API key, generous limits)
+// ============================================================
+const fetchWttr = async (lat, lon, lang, displayCity) => {
+  const url = `https://wttr.in/${lat},${lon}?format=j1`;
+
+  const res = await fetch(url, {
+    headers: { 'User-Agent': USER_AGENT }
+  });
+  if (!res.ok) throw new Error(`wttr.in HTTP ${res.status}`);
+
+  const data = await res.json();
+  const current = data.current_condition?.[0];
+  if (!current) throw new Error('wttr.in missing current_condition');
+
+  const currentWmo = wttrToWmo(parseInt(current.weatherCode, 10));
+
+  const todayStr = new Date().toISOString().split('T')[0];
+  const forecast = [];
+
+  for (const day of (data.weather || [])) {
+    if (day.date === todayStr) continue;
+    if (forecast.length >= 5) break;
+
+    const hourly = day.hourly || [];
+    const noon = hourly.find(h => h.time === '1200') || hourly[0] || {};
+    const dayWmo = wttrToWmo(parseInt(noon.weatherCode ?? '113', 10));
+
+    forecast.push({
+      date: day.date,
+      temp_max: parseFloat(day.maxtempC),
+      temp_min: parseFloat(day.mintempC),
+      condition: getConditionText(dayWmo, lang),
+      icon: getIconCode(dayWmo),
+      pop: noon.chanceofrain ? parseFloat(noon.chanceofrain) : 0
+    });
+  }
+
+  return {
+    city: displayCity,
+    temperature: parseFloat(current.temp_C),
+    feels_like: parseFloat(current.FeelsLikeC),
+    humidity: parseFloat(current.humidity),
+    condition: getConditionText(currentWmo, lang),
+    icon: getIconCode(currentWmo),
+    forecast
+  };
+};
+
+// ============================================================
+// MAIN HANDLER: getWeather
+// ============================================================
 const getWeather = async (req, res) => {
   try {
     const { city, lat, lon, lang } = req.query;
@@ -118,65 +358,49 @@ const getWeather = async (req, res) => {
       return res.status(400).json({ message: 'Please provide a city or coordinates' });
     }
 
-    // FIX: User-Agent header + no forecast_days (use default 7)
-    const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&timezone=auto`;
-
-    const weatherRes = await fetch(weatherUrl, {
-      headers: { 'User-Agent': USER_AGENT }
-    });
-
-    const data = await weatherRes.json();
-
-    if (!weatherRes.ok || data.error) {
-      console.error('Open-Meteo API error:', {
-        status: weatherRes.status,
-        reason: data.reason || 'No reason provided',
-        requestUrl: weatherUrl
-      });
-      return res.status(502).json({
-        message: 'Weather service error',
-        detail: data.reason || `HTTP ${weatherRes.status}`
-      });
+    // Cache check (≈1 km precision)
+    const cacheKey = `${latitude.toFixed(2)},${longitude.toFixed(2)},${language}`;
+    const cached = cacheGet(weatherCache, cacheKey);
+    if (cached) {
+      return res.status(200).json({ success: true, weather: cached });
     }
 
-    if (!data.current || !data.daily) {
-      console.error('Open-Meteo response missing current/daily', Object.keys(data));
-      return res.status(502).json({ message: 'Incomplete weather data' });
+    // Provider cascade: Open-Meteo → OWM → wttr.in
+    let weather = null;
+
+    try {
+      weather = await fetchOpenMeteo(latitude, longitude, language, displayCity);
+    } catch (e1) {
+      console.warn('Open-Meteo failed:', e1.message);
+
+      try {
+        weather = await fetchOWM(latitude, longitude, language, displayCity);
+      } catch (e2) {
+        console.warn('OWM fallback failed:', e2.message);
+
+        try {
+          weather = await fetchWttr(latitude, longitude, language, displayCity);
+        } catch (e3) {
+          console.error('All weather providers failed:', e1.message, e2.message, e3.message);
+          return res.status(502).json({
+            message: 'Weather service error',
+            detail: 'All weather providers are currently unavailable. Please try again shortly.'
+          });
+        }
+      }
     }
 
-    const current = data.current;
-    const currentCode = current.weather_code;
-
-    const daily = data.daily;
-    const forecast = [];
-    for (let i = 1; i < daily.time.length && forecast.length < 5; i++) {
-      forecast.push({
-        date: daily.time[i],
-        temp_max: daily.temperature_2m_max[i],
-        temp_min: daily.temperature_2m_min[i],
-        condition: getConditionText(daily.weather_code[i], language),
-        icon: getIconCode(daily.weather_code[i]),
-        pop: daily.precipitation_probability_max[i] || 0
-      });
-    }
-
-    const weatherResult = {
-      city: displayCity,
-      temperature: current.temperature_2m,
-      feels_like: current.apparent_temperature,
-      humidity: current.relative_humidity_2m,
-      condition: getConditionText(currentCode, language),
-      icon: getIconCode(currentCode),
-      forecast
-    };
-
-    res.status(200).json({ success: true, weather: weatherResult });
+    cacheSet(weatherCache, cacheKey, weather, CACHE_TTL_MS);
+    res.status(200).json({ success: true, weather });
   } catch (error) {
     console.error('Weather Error:', error);
     res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
+// ============================================================
+// searchLocations — Open-Meteo geocoding → Nominatim fallback
+// ============================================================
 const searchLocations = async (req, res) => {
   try {
     const { query } = req.query;
@@ -184,21 +408,52 @@ const searchLocations = async (req, res) => {
       return res.status(200).json({ success: true, results: [] });
     }
 
-    const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query.trim())}&count=10&language=en&countryCode=BD`;
-    const response = await fetch(url, {
-      headers: { 'User-Agent': USER_AGENT }
-    });
-    if (!response.ok) return res.status(200).json({ success: true, results: [] });
+    const q = query.trim();
 
-    const data = await response.json();
-    const results = (data.results || []).map(item => ({
-      name: item.name,
-      state: item.admin1 || '',
-      lat: item.latitude,
-      lon: item.longitude
-    }));
+    // Try Open-Meteo geocoding
+    try {
+      const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=10&language=en&countryCode=BD`;
+      const response = await fetch(url, { headers: { 'User-Agent': USER_AGENT } });
+      if (response.ok) {
+        const data = await response.json();
+        const results = (data.results || []).map(item => ({
+          name: item.name,
+          state: item.admin1 || '',
+          lat: item.latitude,
+          lon: item.longitude
+        }));
+        if (results.length > 0) {
+          return res.status(200).json({ success: true, results });
+        }
+      }
+    } catch (e) {
+      console.warn('Open-Meteo geocoding failed, trying Nominatim:', e.message);
+    }
 
-    res.status(200).json({ success: true, results });
+    // Fallback: Nominatim search
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&countrycodes=bd&limit=10&addressdetails=1`;
+      const response = await fetch(url, { headers: { 'User-Agent': USER_AGENT } });
+      if (response.ok) {
+        const data = await response.json();
+        const results = (data || []).map(item => {
+          const a = item.address || {};
+          const state = a.state || a.county || '';
+          const name = item.name || (item.display_name ? item.display_name.split(',')[0] : q);
+          return {
+            name,
+            state,
+            lat: parseFloat(item.lat),
+            lon: parseFloat(item.lon)
+          };
+        });
+        return res.status(200).json({ success: true, results });
+      }
+    } catch (e) {
+      console.error('Nominatim search failed:', e.message);
+    }
+
+    res.status(200).json({ success: true, results: [] });
   } catch (error) {
     console.error('Geocoding search error:', error);
     res.status(500).json({ message: 'Search failed' });
