@@ -62,11 +62,12 @@ const WeatherPage = () => {
       setShowSearch(false);
       localStorage.setItem('weatherLocation', JSON.stringify({ type: 'city', value: cityName }));
     } catch (err) {
-      const msg = err?.response?.data?.message || err?.message || 'Unknown error';
+      const msg = err?.response?.data?.message || 'Unknown error';
+      const detail = err?.response?.data?.detail || '';
       alert(lang === 'bn'
-        ? `এই এলাকার আবহাওয়া পাওয়া যায়নি (${msg})`
-        : `Could not find weather for this location (${msg})`);
-      // Only clear saved location if it was the previously saved one, to avoid infinite loop
+        ? `এই এলাকার আবহাওয়া পাওয়া যায়নি (${msg}${detail ? ': ' + detail : ''})`
+        : `Could not find weather for this location (${msg}${detail ? ': ' + detail : ''})`);
+
       const saved = localStorage.getItem('weatherLocation');
       if (saved && cityName !== 'Khulna') {
         localStorage.removeItem('weatherLocation');
@@ -87,11 +88,11 @@ const WeatherPage = () => {
       setShowSearch(false);
       localStorage.setItem('weatherLocation', JSON.stringify({ type: 'coords', lat, lon }));
     } catch (err) {
-      const msg = err?.response?.data?.message || err?.message || 'Unknown error';
+      const msg = err?.response?.data?.message || 'Unknown error';
+      const detail = err?.response?.data?.detail || '';
       alert(lang === 'bn'
-        ? `আপনার লোকেশনের আবহাওয়া পাওয়া যায়নি (${msg})`
-        : `Could not find weather for your location (${msg})`);
-      // Fallback to Khulna so the page isn't stuck
+        ? `আপনার লোকেশনের আবহাওয়া পাওয়া যায়নি (${msg}${detail ? ': ' + detail : ''})`
+        : `Could not find weather for your location (${msg}${detail ? ': ' + detail : ''})`);
       fetchWeatherByCity('Khulna');
     } finally {
       setLoading(false);
