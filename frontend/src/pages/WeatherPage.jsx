@@ -5,7 +5,6 @@ import api from '../api/axios';
 import { useLanguage } from '../context/LanguageContext';
 import { bdLocations } from '../data/bdLocations';
 
-
 const WeatherPage = () => {
   const { lang, toggleLang } = useLanguage();
   const [weather, setWeather] = useState(null);
