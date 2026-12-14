@@ -3,23 +3,24 @@ import { ArrowLeft, Cloud, MapPin, AlertTriangle, Sparkles, Search, LocateFixed,
 import { Link } from 'react-router-dom';
 import api from '../api/axios';
 import { useLanguage } from '../context/LanguageContext';
-import { bdLocations } from '../data/bdLocations';
 
 const WeatherPage = () => {
   const { lang, toggleLang } = useLanguage();
   const [weather, setWeather] = useState(null);
   const [loading, setLoading] = useState(true);
   const [unit, setUnit] = useState('C');
-  
+
   const [aiWarning, setAiWarning] = useState('');
   const [loadingWarning, setLoadingWarning] = useState(false);
-  
+
   const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [suggestions, setSuggestions] = useState([]);
+  const [suggestions, setSuggestions] = useState([]); // [{display, lat, lon}]
+  const [searching, setSearching] = useState(false);
   const [locating, setLocating] = useState(false);
 
   const lastCityRef = useRef('');
+  const debounceRef = useRef(null);
 
   useEffect(() => {
     const savedLocation = localStorage.getItem('weatherLocation');
@@ -34,13 +35,15 @@ const WeatherPage = () => {
     } else {
       fetchWeatherByCity('Khulna');
     }
-  }, [lang]); // Re-fetch if language changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lang]);
 
   useEffect(() => {
     if (weather && weather.city !== lastCityRef.current) {
       lastCityRef.current = weather.city;
       generateAIWarning(weather);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [weather, lang]);
 
   const fetchWeatherByCity = async (cityName) => {
@@ -50,7 +53,7 @@ const WeatherPage = () => {
       setWeather(response.data.weather);
       setShowSearch(false);
       localStorage.setItem('weatherLocation', JSON.stringify({ type: 'city', value: cityName }));
-    } catch (error) {
+    } catch {
       alert(lang === 'bn' ? 'এই এলাকার আবহাওয়া পাওয়া যায়নি।' : 'Could not find weather for this location.');
       localStorage.removeItem('weatherLocation');
       fetchWeatherByCity('Khulna');
@@ -66,7 +69,7 @@ const WeatherPage = () => {
       setWeather(response.data.weather);
       setShowSearch(false);
       localStorage.setItem('weatherLocation', JSON.stringify({ type: 'coords', lat, lon }));
-    } catch (error) {
+    } catch {
       alert(lang === 'bn' ? 'আপনার লোকেশনের আবহাওয়া পাওয়া যায়নি।' : 'Could not find weather for your location.');
     } finally {
       setLoading(false);
@@ -94,34 +97,61 @@ const WeatherPage = () => {
     setAiWarning('');
     try {
       const prompt = `You are an agricultural expert in Bangladesh. Current weather in ${weatherData.city} is ${weatherData.temperature}°C with ${weatherData.humidity}% humidity. Provide a very short (max 2 sentences) practical warning for farmers. Reply ONLY in ${lang === 'bn' ? 'Bangla' : 'English'}. Do NOT use asterisks.`;
-      
       const response = await api.post('/ai/chat', { message: prompt, lang: lang });
       setAiWarning(response.data.reply);
-    } catch (error) {
-      // SMART FALLBACK if API fails
-      let fallback = lang === 'bn' ? "আজকের আবহাওয়া স্বাভাবিক। ফসলের নিয়মিত যত্ন নিন।" : "Weather is normal today. Take regular care of your crops.";
+    } catch {
+      let fallback = lang === 'bn' ? 'আজকের আবহাওয়া স্বাভাবিক। ফসলের নিয়মিত যত্ন নিন।' : 'Weather is normal today. Take regular care of your crops.';
       const cond = weatherData.condition.toLowerCase();
-      
       if (cond.includes('rain') || cond.includes('বৃষ্টি')) {
-        fallback = lang === 'bn' ? "আজ বৃষ্টির সম্ভাবনা আছে। জমিতে অতিরিক্ত পানি যাতে না জমে সেদিকে খেয়াল রাখুন।" : "Rain expected today. Ensure proper drainage in your fields.";
+        fallback = lang === 'bn' ? 'আজ বৃষ্টির সম্ভাবনা আছে। জমিতে অতিরিক্ত পানি যাতে না জমে সেদিকে খেয়াল রাখুন।' : 'Rain expected today. Ensure proper drainage.';
       } else if (cond.includes('clear') || cond.includes('পরিষ্কার')) {
-        fallback = lang === 'bn' ? "আজ আকাশ পরিষ্কার। ফসলের প্রয়োজনে সেচ দিতে পারেন।" : "Clear sky today. You can irrigate your crops if needed.";
+        fallback = lang === 'bn' ? 'আজ আকাশ পরিষ্কার। প্রয়োজনে সেচ দিতে পারেন।' : 'Clear sky today. You can irrigate if needed.';
       }
-      
       setAiWarning(fallback);
     } finally {
       setLoadingWarning(false);
     }
   };
 
+  // 🔍 DYNAMIC SEARCH — all thanas/villages via OWM geocoding
   const handleSearchChange = (e) => {
     const value = e.target.value;
     setSearchQuery(value);
-    setSuggestions(value.length > 0 ? bdLocations.filter(loc => loc.toLowerCase().includes(value.toLowerCase())).slice(0, 8) : []);
+
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+
+    if (value.trim().length < 2) {
+      setSuggestions([]);
+      setSearching(false);
+      return;
+    }
+
+    setSearching(true);
+    debounceRef.current = setTimeout(async () => {
+      try {
+        const res = await api.get(`/weather/search?query=${encodeURIComponent(value.trim())}`);
+        const results = (res.data.results || []).map((r) => ({
+          display: r.state ? `${r.name}, ${r.state}` : r.name,
+          lat: r.lat,
+          lon: r.lon,
+        }));
+        setSuggestions(results);
+      } catch {
+        setSuggestions([]);
+      } finally {
+        setSearching(false);
+      }
+    }, 400);
+  };
+
+  const handleSelectSuggestion = (s) => {
+    setSearchQuery('');
+    setSuggestions([]);
+    fetchWeatherByCoords(s.lat, s.lon);
   };
 
   const toggleUnit = () => setUnit(unit === 'C' ? 'F' : 'C');
-  const displayTemp = (tempC) => unit === 'C' ? `${Math.round(tempC)}°` : `${Math.round((tempC * 9/5) + 32)}°`;
+  const displayTemp = (t) => (unit === 'C' ? `${Math.round(t)}°` : `${Math.round((t * 9) / 5 + 32)}°`);
 
   const formatDate = (dateString) => {
     const date = new Date(dateString);
@@ -156,17 +186,13 @@ const WeatherPage = () => {
         <div className="animate-fade-in pb-10">
           <div className="bg-[#1b5e20] text-white p-6 rounded-3xl mb-4 shadow-md relative overflow-hidden">
             <button onClick={toggleUnit} className="absolute top-4 right-4 bg-white/20 px-3 py-1 rounded-lg text-sm font-bold hover:bg-white/30 transition">°{unit}</button>
-            
             <div className="flex items-center gap-4 mb-6">
-              <div className="bg-white/20 p-3 rounded-full">
-                {renderWeatherIcon(weather.icon, 40)}
-              </div>
+              <div className="bg-white/20 p-3 rounded-full">{renderWeatherIcon(weather.icon, 40)}</div>
               <div>
                 <h2 className="text-6xl font-bold">{displayTemp(weather.temperature)}</h2>
                 <p className="text-sm text-gray-200 capitalize">{weather.condition}</p>
               </div>
             </div>
-            
             <div className="flex flex-wrap gap-4 text-sm text-gray-200 border-t border-white/20 pt-4">
               <p className="flex items-center gap-1 font-bold"><MapPin size={16} /> {weather.city}</p>
               <p className="flex items-center gap-1"><Droplets size={16} /> {weather.humidity}%</p>
@@ -187,16 +213,14 @@ const WeatherPage = () => {
             {weather.forecast.map((day, index) => (
               <div key={index} className="bg-white border border-gray-200 p-3 rounded-xl flex justify-between items-center shadow-sm">
                 <div className="flex items-center gap-3 w-1/2">
-                  <div className="p-2 bg-gray-50 rounded-full">
-                    {renderWeatherIcon(day.icon, 28)}
-                  </div>
+                  <div className="p-2 bg-gray-50 rounded-full">{renderWeatherIcon(day.icon, 28)}</div>
                   <div>
                     <p className="font-semibold text-gray-800 text-sm">{formatDate(day.date)}</p>
                     <p className="text-[10px] text-gray-500 capitalize">{day.condition}</p>
                   </div>
                 </div>
                 <div className="text-sm font-medium text-gray-600 text-right w-1/2">
-                  <span className="text-gray-900 font-bold">{displayTemp(day.temp_max)} / {displayTemp(day.temp_min)}</span> 
+                  <span className="text-gray-900 font-bold">{displayTemp(day.temp_max)} / {displayTemp(day.temp_min)}</span>
                   <span className="text-blue-500 ml-2 block text-xs">{Math.round(day.pop)}% {lang === 'bn' ? 'বৃষ্টি' : 'rain'}</span>
                 </div>
               </div>
@@ -210,24 +234,52 @@ const WeatherPage = () => {
 
             {!showSearch ? (
               <button onClick={() => setShowSearch(true)} className="w-full bg-white border border-gray-300 text-gray-800 py-3 rounded-xl font-semibold shadow-sm hover:bg-gray-50 transition flex items-center justify-center gap-2">
-                <Search size={18} /> {lang === 'bn' ? 'শহর/জেলা খুঁজুন' : 'Search City/District'}
+                <Search size={18} /> {lang === 'bn' ? 'গ্রাম/থানা/জেলা খুঁজুন' : 'Search Village/Thana/District'}
               </button>
             ) : (
               <div className="bg-white p-4 rounded-xl border border-gray-300 shadow-md">
                 <div className="relative">
-                  <input type="text" placeholder={lang === 'bn' ? 'শহরের নাম লিখুন...' : 'Type city/district...'} value={searchQuery} onChange={handleSearchChange} className="w-full border border-gray-300 rounded-lg pl-10 pr-4 py-2 focus:outline-none focus:border-green-700" />
+                  <input
+                    type="text"
+                    autoFocus
+                    placeholder={lang === 'bn' ? 'গ্রাম, থানা বা জেলার নাম লিখুন...' : 'Type village, thana or district...'}
+                    value={searchQuery}
+                    onChange={handleSearchChange}
+                    className="w-full border border-gray-300 rounded-lg pl-10 pr-4 py-2 focus:outline-none focus:border-green-700"
+                  />
                   <Search size={18} className="absolute left-3 top-2.5 text-gray-400" />
                 </div>
+
+                {searching && (
+                  <p className="text-xs text-gray-500 mt-2">{lang === 'bn' ? 'খোঁজা হচ্ছে...' : 'Searching...'}</p>
+                )}
+
+                {!searching && searchQuery.trim().length >= 2 && suggestions.length === 0 && (
+                  <p className="text-xs text-gray-500 mt-2">
+                    {lang === 'bn' ? 'কোনো স্থান পাওয়া যায়নি।' : 'No locations found.'}
+                  </p>
+                )}
+
                 {suggestions.length > 0 && (
-                  <div className="mt-2 border border-gray-200 rounded-lg overflow-hidden max-h-48 overflow-y-auto">
+                  <div className="mt-2 border border-gray-200 rounded-lg overflow-hidden max-h-56 overflow-y-auto">
                     {suggestions.map((sug, idx) => (
-                      <button key={idx} onClick={() => { fetchWeatherByCity(sug); setSearchQuery(''); setSuggestions([]); }} className="w-full text-left px-4 py-2 hover:bg-green-50 border-b border-gray-100 last:border-0 text-sm font-medium text-gray-700">
-                        {sug}
+                      <button
+                        key={idx}
+                        onClick={() => handleSelectSuggestion(sug)}
+                        className="w-full text-left px-4 py-2 hover:bg-green-50 border-b border-gray-100 last:border-0 text-sm font-medium text-gray-700"
+                      >
+                        {sug.display}
                       </button>
                     ))}
                   </div>
                 )}
-                <button onClick={() => setShowSearch(false)} className="text-xs text-red-500 mt-2 font-semibold underline w-full text-right">{lang === 'bn' ? 'বাতিল' : 'Cancel'}</button>
+
+                <button
+                  onClick={() => { setShowSearch(false); setSearchQuery(''); setSuggestions([]); }}
+                  className="text-xs text-red-500 mt-2 font-semibold underline w-full text-right"
+                >
+                  {lang === 'bn' ? 'বাতিল' : 'Cancel'}
+                </button>
               </div>
             )}
           </div>
