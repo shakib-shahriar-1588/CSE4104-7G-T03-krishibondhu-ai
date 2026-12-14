@@ -2,7 +2,13 @@ const express = require('express');
 const router = express.Router();
 const { analyzeCropImage, upload } = require('../controllers/diseaseController');
 
-// The 'upload.single("image")' middleware handles the file upload
-router.post('/scan', upload.single("image"), analyzeCropImage);
+router.post(
+  '/scan',
+  upload.fields([
+    { name: 'images', maxCount: 3 },
+    { name: 'image', maxCount: 1 }
+  ]),
+  analyzeCropImage
+);
 
 module.exports = router;
