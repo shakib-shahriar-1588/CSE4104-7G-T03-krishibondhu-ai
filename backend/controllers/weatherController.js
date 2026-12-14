@@ -94,11 +94,15 @@ const getWeather = async (req, res) => {
     if (lat && lon) {
       latitude = parseFloat(lat);
       longitude = parseFloat(lon);
+
+      // --- NEW: Hard validation before calling Open-Meteo ---
       if (!isFinite(latitude) || !isFinite(longitude) ||
           latitude < -90 || latitude > 90 ||
           longitude < -180 || longitude > 180) {
+        console.error(`Invalid coordinates received: lat=${lat}, lon=${lon}`);
         return res.status(400).json({ message: 'Invalid coordinates' });
       }
+
       displayCity = await reverseGeocode(latitude, longitude, language);
       if (!displayCity) displayCity = `${latitude.toFixed(3)}, ${longitude.toFixed(3)}`;
     } else if (city) {
@@ -116,10 +120,17 @@ const getWeather = async (req, res) => {
     const weatherRes = await fetch(weatherUrl);
     const data = await weatherRes.json();
 
-    // --- NEW: Check for Open-Meteo error response ---
+    // --- NEW: Check for Open-Meteo error response and log the exact reason ---
     if (!weatherRes.ok || data.error) {
-      console.error('Open-Meteo error:', data.error || `HTTP ${weatherRes.status}`);
-      return res.status(502).json({ message: 'Weather service error', detail: data.error || weatherRes.status });
+      console.error('Open-Meteo API error:', {
+        status: weatherRes.status,
+        reason: data.reason || 'No reason provided',
+        requestUrl: weatherUrl
+      });
+      return res.status(502).json({
+        message: 'Weather service error',
+        detail: data.reason || `HTTP ${weatherRes.status}`
+      });
     }
 
     if (!data.current || !data.daily) {
