@@ -1,10 +1,12 @@
 // ============================================================
-// KrishiBondhu AI — Weather Controller (multi-provider)
+// KrishiBondhu AI — Weather Controller
 // Provider cascade: Open-Meteo → OpenWeatherMap → wttr.in
-// + in-memory caching to stay well within free limits
+// Reverse geocode: Nominatim → BigDataCloud
+// City geocode: Open-Meteo → Nominatim
+// In-memory caching (10 min weather, 1 hour geocode)
 // ============================================================
 
-const USER_AGENT = 'KrishiBondhuAI/1.0 (farming weather app)';
+const USER_AGENT = 'KrishiBondhuAI/1.0 (farming weather app; contact: krishibondhu@example.com)';
 
 // ---------- WMO code → condition text ----------
 const getConditionText = (code, lang) => {
@@ -64,7 +66,7 @@ const WTTR_TO_WMO = {
 };
 const wttrToWmo = (code) => WTTR_TO_WMO[code] ?? 3;
 
-// ---------- Simple in-memory cache ----------
+// ---------- In-memory cache ----------
 const weatherCache = new Map();
 const geoCache = new Map();
 const CACHE_TTL_MS = 10 * 60 * 1000;      // 10 min for weather
@@ -90,6 +92,7 @@ const reverseGeocode = async (lat, lon, lang) => {
   const cached = cacheGet(geoCache, cacheKey);
   if (cached) return cached;
 
+  // 1. Try Nominatim (OpenStreetMap) with a proper User-Agent
   try {
     const url = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&zoom=14&addressdetails=1`;
     const res = await fetch(url, {
@@ -98,22 +101,49 @@ const reverseGeocode = async (lat, lon, lang) => {
         'Accept-Language': lang === 'bn' ? 'bn' : 'en'
       }
     });
-    if (!res.ok) return null;
-    const geo = await res.json();
-    const a = geo.address || {};
-    const parts = [
-      a.village || a.hamlet || a.neighbourhood || a.suburb || a.town || a.city,
-      a.county,
-      a.state_district || a.state
-    ].filter(Boolean);
-    const unique = [...new Set(parts)];
-    const name = unique.length ? unique.join(', ') : null;
-    if (name) cacheSet(geoCache, cacheKey, name, GEO_CACHE_TTL_MS);
-    return name;
+    if (res.ok) {
+      const geo = await res.json();
+      const a = geo.address || {};
+      const parts = [
+        a.village || a.hamlet || a.neighbourhood || a.suburb || a.town || a.city,
+        a.county,
+        a.state_district || a.state
+      ].filter(Boolean);
+      const unique = [...new Set(parts)];
+      const name = unique.length ? unique.join(', ') : null;
+      if (name) {
+        cacheSet(geoCache, cacheKey, name, GEO_CACHE_TTL_MS);
+        return name;
+      }
+    } else {
+      console.warn(`Nominatim reverse geocode failed with status ${res.status}`);
+    }
   } catch (e) {
-    console.error('Reverse geocode failed:', e.message);
-    return null;
+    console.error('Nominatim reverse geocode failed:', e.message);
   }
+
+  // 2. Fallback: BigDataCloud (free, no API key needed)
+  try {
+    const url = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=${lang === 'bn' ? 'bn' : 'en'}`;
+    const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT } });
+    if (res.ok) {
+      const data = await res.json();
+      const parts = [
+        data.locality || data.city,
+        data.principalSubdivision || data.localityInfo?.administrative?.[1]?.name
+      ].filter(Boolean);
+      const unique = [...new Set(parts)];
+      const name = unique.length ? unique.join(', ') : null;
+      if (name) {
+        cacheSet(geoCache, cacheKey, name, GEO_CACHE_TTL_MS);
+        return name;
+      }
+    }
+  } catch (e) {
+    console.error('BigDataCloud reverse geocode failed:', e.message);
+  }
+
+  return null;
 };
 
 // ---------- Geocode a city name: Open-Meteo → Nominatim fallback ----------
@@ -277,14 +307,12 @@ const fetchOWM = async (lat, lon, lang, displayCity) => {
 };
 
 // ============================================================
-// PROVIDER 3: wttr.in (final fallback — no API key, generous limits)
+// PROVIDER 3: wttr.in (last resort — no API key, generous limits)
 // ============================================================
 const fetchWttr = async (lat, lon, lang, displayCity) => {
   const url = `https://wttr.in/${lat},${lon}?format=j1`;
 
-  const res = await fetch(url, {
-    headers: { 'User-Agent': USER_AGENT }
-  });
+  const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT } });
   if (!res.ok) throw new Error(`wttr.in HTTP ${res.status}`);
 
   const data = await res.json();
@@ -358,7 +386,7 @@ const getWeather = async (req, res) => {
       return res.status(400).json({ message: 'Please provide a city or coordinates' });
     }
 
-    // Cache check (≈1 km precision)
+    // Cache check (~1 km precision)
     const cacheKey = `${latitude.toFixed(2)},${longitude.toFixed(2)},${language}`;
     const cached = cacheGet(weatherCache, cacheKey);
     if (cached) {
