@@ -1,8 +1,8 @@
 // ============================================================
 // KrishiBondhu AI — Weather Controller
-// Provider cascade: Open-Meteo → OpenWeatherMap → wttr.in
-// Reverse geocode: Nominatim → BigDataCloud
-// City geocode: Open-Meteo → Nominatim
+// Weather providers: Open-Meteo → OpenWeatherMap → wttr.in
+// Reverse geocode: OpenWeatherMap → Nominatim → BigDataCloud
+// City geocode: Open-Meteo → OWM → Nominatim
 // In-memory caching (10 min weather, 1 hour geocode)
 // ============================================================
 
@@ -86,13 +86,39 @@ const cacheSet = (map, key, data, ttl) => {
   }
 };
 
-// ---------- Reverse geocode: GPS → village, thana, district ----------
+// ---------- Reverse geocode: GPS → place name ----------
+// Order: OpenWeatherMap (server-side friendly) → Nominatim → BigDataCloud
 const reverseGeocode = async (lat, lon, lang) => {
   const cacheKey = `rev:${lat.toFixed(3)},${lon.toFixed(3)},${lang}`;
   const cached = cacheGet(geoCache, cacheKey);
   if (cached) return cached;
 
-  // 1. Try Nominatim (OpenStreetMap) with a proper User-Agent
+  // 1. OpenWeatherMap reverse geocoding (uses existing WEATHER_API_KEY)
+  const owmKey = process.env.WEATHER_API_KEY;
+  if (owmKey) {
+    try {
+      const url = `https://api.openweathermap.org/geo/1.0/reverse?lat=${lat}&lon=${lon}&limit=1&appid=${owmKey}`;
+      const res = await fetch(url);
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data) && data.length) {
+          const r = data[0];
+          const parts = [r.name, r.state, r.country].filter(Boolean);
+          const name = parts.join(', ');
+          if (name) {
+            cacheSet(geoCache, cacheKey, name, GEO_CACHE_TTL_MS);
+            return name;
+          }
+        }
+      } else {
+        console.warn(`OWM reverse geocode failed with status ${res.status}`);
+      }
+    } catch (e) {
+      console.warn('OWM reverse geocode failed:', e.message);
+    }
+  }
+
+  // 2. Nominatim (with a proper User-Agent)
   try {
     const url = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&zoom=14&addressdetails=1`;
     const res = await fetch(url, {
@@ -122,7 +148,7 @@ const reverseGeocode = async (lat, lon, lang) => {
     console.error('Nominatim reverse geocode failed:', e.message);
   }
 
-  // 2. Fallback: BigDataCloud (free, no API key needed)
+  // 3. BigDataCloud fallback (last resort)
   try {
     const url = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=${lang === 'bn' ? 'bn' : 'en'}`;
     const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT } });
@@ -146,7 +172,8 @@ const reverseGeocode = async (lat, lon, lang) => {
   return null;
 };
 
-// ---------- Geocode a city name: Open-Meteo → Nominatim fallback ----------
+// ---------- Geocode a city name ----------
+// Order: Open-Meteo → OWM → Nominatim
 const geocodeCity = async (cityName) => {
   const q = cityName.trim();
   const cacheKey = `geo:${q.toLowerCase()}`;
@@ -174,7 +201,31 @@ const geocodeCity = async (cityName) => {
     console.warn('Open-Meteo geocode failed:', e.message);
   }
 
-  // Fallback: Nominatim search
+  // OWM forward geocoding
+  const owmKey = process.env.WEATHER_API_KEY;
+  if (owmKey) {
+    try {
+      const url = `https://api.openweathermap.org/geo/1.0/direct?q=${encodeURIComponent(q)},BD&limit=1&appid=${owmKey}`;
+      const res = await fetch(url);
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data) && data.length) {
+          const r = data[0];
+          const result = {
+            latitude: r.lat,
+            longitude: r.lon,
+            displayName: r.state ? `${r.name}, ${r.state}` : r.name
+          };
+          cacheSet(geoCache, cacheKey, result, GEO_CACHE_TTL_MS);
+          return result;
+        }
+      }
+    } catch (e) {
+      console.warn('OWM geocode failed:', e.message);
+    }
+  }
+
+  // Nominatim search fallback
   try {
     const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&countrycodes=bd&limit=1&addressdetails=1`;
     const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT } });
@@ -202,8 +253,9 @@ const geocodeCity = async (cityName) => {
 };
 
 // ============================================================
-// PROVIDER 1: Open-Meteo (primary, 11km, 5-day)
+// WEATHER PROVIDERS (unchanged from previous version)
 // ============================================================
+
 const fetchOpenMeteo = async (lat, lon, lang, displayCity) => {
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&timezone=auto&forecast_days=6`;
 
@@ -244,9 +296,6 @@ const fetchOpenMeteo = async (lat, lon, lang, displayCity) => {
   };
 };
 
-// ============================================================
-// PROVIDER 2: OpenWeatherMap (used only if WEATHER_API_KEY exists)
-// ============================================================
 const fetchOWM = async (lat, lon, lang, displayCity) => {
   const key = process.env.WEATHER_API_KEY;
   if (!key) throw new Error('No WEATHER_API_KEY configured');
@@ -306,9 +355,6 @@ const fetchOWM = async (lat, lon, lang, displayCity) => {
   };
 };
 
-// ============================================================
-// PROVIDER 3: wttr.in (last resort — no API key, generous limits)
-// ============================================================
 const fetchWttr = async (lat, lon, lang, displayCity) => {
   const url = `https://wttr.in/${lat},${lon}?format=j1`;
 
@@ -393,7 +439,6 @@ const getWeather = async (req, res) => {
       return res.status(200).json({ success: true, weather: cached });
     }
 
-    // Provider cascade: Open-Meteo → OWM → wttr.in
     let weather = null;
 
     try {
@@ -427,7 +472,7 @@ const getWeather = async (req, res) => {
 };
 
 // ============================================================
-// searchLocations — Open-Meteo geocoding → Nominatim fallback
+// searchLocations — Open-Meteo → OWM → Nominatim
 // ============================================================
 const searchLocations = async (req, res) => {
   try {
@@ -437,8 +482,9 @@ const searchLocations = async (req, res) => {
     }
 
     const q = query.trim();
+    const owmKey = process.env.WEATHER_API_KEY;
 
-    // Try Open-Meteo geocoding
+    // 1. Open-Meteo geocoding
     try {
       const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=10&language=en&countryCode=BD`;
       const response = await fetch(url, { headers: { 'User-Agent': USER_AGENT } });
@@ -455,10 +501,32 @@ const searchLocations = async (req, res) => {
         }
       }
     } catch (e) {
-      console.warn('Open-Meteo geocoding failed, trying Nominatim:', e.message);
+      console.warn('Open-Meteo geocoding failed:', e.message);
     }
 
-    // Fallback: Nominatim search
+    // 2. OWM forward geocoding fallback
+    if (owmKey) {
+      try {
+        const url = `https://api.openweathermap.org/geo/1.0/direct?q=${encodeURIComponent(q)},BD&limit=10&appid=${owmKey}`;
+        const response = await fetch(url);
+        if (response.ok) {
+          const data = await response.json();
+          const results = (data || []).map(item => ({
+            name: item.name,
+            state: item.state || '',
+            lat: item.lat,
+            lon: item.lon
+          }));
+          if (results.length > 0) {
+            return res.status(200).json({ success: true, results });
+          }
+        }
+      } catch (e) {
+        console.warn('OWM geocoding failed:', e.message);
+      }
+    }
+
+    // 3. Nominatim search fallback
     try {
       const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&countrycodes=bd&limit=10&addressdetails=1`;
       const response = await fetch(url, { headers: { 'User-Agent': USER_AGENT } });
